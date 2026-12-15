@@ -42,6 +42,17 @@ class TitleStore(context: Context) {
         prefs.edit().putLong("${titleKey(title)}.offset", offsetMs).apply()
     }
 
+    /** Search words the user typed for this title; also kept as the latest search. */
+    fun saveQuery(title: String, query: String) {
+        prefs.edit().putString("${titleKey(title)}.query", query).putString(LAST_QUERY, query).apply()
+    }
+
+    fun loadQuery(title: String): String? = prefs.getString("${titleKey(title)}.query", null)
+
+    fun lastQuery(): String? = prefs.getString(LAST_QUERY, null)
+
     fun readSubtitle(state: TitleState): ByteArray? =
         state.subtitleFile?.let { File(dir, it) }?.takeIf { it.isFile }?.readBytes()
+
+    private companion object { const val LAST_QUERY = "_last_query" }
 }
