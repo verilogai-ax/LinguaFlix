@@ -31,7 +31,7 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
 
     val subtitle = TextView(context).apply {
         setTextColor(Glass.TEXT)
-        textSize = 28f
+        textSize = 22f
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         gravity = Gravity.CENTER
         letterSpacing = 0.01f

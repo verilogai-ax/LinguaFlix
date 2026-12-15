@@ -48,6 +48,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("replay_hint_shown", false)
         set(v) = prefs.edit().putBoolean("replay_hint_shown", v).apply()
 
+    /** LinguaFlix subtitle text size (sp). */
+    var subtitleSizeSp: Int
+        get() = prefs.getInt("subtitle_size_sp", DEFAULT_SUBTITLE_SP).coerceIn(MIN_SUBTITLE_SP, MAX_SUBTITLE_SP)
+        set(v) = prefs.edit().putInt("subtitle_size_sp", v.coerceIn(MIN_SUBTITLE_SP, MAX_SUBTITLE_SP)).apply()
+
     /** The Netflix title the study window last loaded; a shared subtitle file goes to this title. */
     var lastTitle: String?
         get() = prefs.getString("last_title", null)?.takeIf { it.isNotBlank() }
@@ -58,6 +63,11 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putString("os_api_key", v?.trim()).apply()
 
     companion object {
+        const val DEFAULT_SUBTITLE_SP = 22
+        const val MIN_SUBTITLE_SP = 14
+        const val MAX_SUBTITLE_SP = 36
+        const val SUBTITLE_SP_STEP = 2
+        val SUBTITLE_SIZES = linkedMapOf(18 to "작게", 22 to "보통", 26 to "크게", 30 to "아주 크게")
         val REPLAY_LENGTHS = listOf(3000L, 4000L, 6000L)
         val SEEK_STEPS = listOf(3000L, 5000L, 10000L)
         val REPEAT_TOTALS = listOf(1, 3, 5, null)

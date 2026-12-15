@@ -115,6 +115,10 @@ class MainActivity : AppCompatActivity() {
             val langs = Settings.LANGS.keys.toList()
             addView(Ui.note(this@MainActivity, "학습 언어"))
             addView(Ui.choices(this@MainActivity, Settings.LANGS.values.toList(), langs.indexOf(settings.learnLang).coerceAtLeast(0)) { settings.learnLang = langs[it] })
+            val sizes = Settings.SUBTITLE_SIZES.keys.toList()
+            addView(Ui.note(this@MainActivity, "자막 글자 크기 (넷플릭스 위 ⋯ → 조절 아이콘에서도 바꿀 수 있어요)"))
+            addView(Ui.choices(this@MainActivity, Settings.SUBTITLE_SIZES.values.toList(),
+                sizes.indices.minByOrNull { kotlin.math.abs(sizes[it] - settings.subtitleSizeSp) } ?: 1) { settings.subtitleSizeSp = sizes[it] })
             addView(Ui.note(this@MainActivity, "뒤로·앞으로 이동 간격"))
             addView(Ui.choices(this@MainActivity, Settings.SEEK_STEPS.map { "${it / 1000}초" }, Settings.SEEK_STEPS.indexOf(settings.seekStepMs).coerceAtLeast(0)) { settings.seekStepMs = Settings.SEEK_STEPS[it] })
             addView(Ui.note(this@MainActivity, "다시 듣기 길이 (자막이 없을 때 [반복])"))

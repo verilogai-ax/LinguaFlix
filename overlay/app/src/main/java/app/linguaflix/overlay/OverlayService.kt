@@ -209,10 +209,10 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         // The dock is the only always-touchable spot: [반복] [A–B] [한] [⋯]; ⋯ tap = all controls, drag = move.
         dock = StudyDock(this, this).apply { visibility = View.GONE }
         dock.setTranslate(settings.translateOn, busy = false)
-        // Bottom centre, under the subtitle line (the line keeps the full width).
-        dockParams = overlayParams(touchable = true).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        // Right edge, vertically centred: clear of the player's own bottom bar (seek bar, episodes, audio & subtitles).
+        dockParams = overlayParams(touchable = true).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = dp(DOCK_MARGIN_DP) }
         dock.more.setOnTouchListener(HandleTouch())
-        dock.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) relayout() }
+        dock.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) relayout() }
 
         runCatching {
             wm.addView(status, statusParams)
@@ -220,6 +220,14 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
             wm.addView(dock, dockParams)
         }.onFailure { stopSelf(); return }
         relayout()
+    }
+
+    private var shownSubtitleSp = 0
+
+    private fun applySubtitleSize() {
+        shownSubtitleSp = settings.subtitleSizeSp
+        band.subtitle.textSize = shownSubtitleSp.toFloat()
+        band.post { relayout() }
     }
 
     private fun screen() = wm.currentWindowMetrics.bounds
@@ -232,15 +240,12 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val s = screen()
         val b = BandLayout.compute(s.width(), s.height(), dp(MIN_BAND_DP), userOffset)
         val below = s.height() - (b.top + b.height)
-        // The dock row sits at the bottom of the band area; the subtitle is centred in the space above it.
-        band.subtitle.maxWidth = maxOf(dp(200f), s.width() - dp(48f))
-        val dockH = if (::dock.isInitialized && dock.height > 0) dock.height else dp(DOCK_DP)
-        val dockY = below + dp(6f)
+        // The dock is a column on the right; the subtitle stays centred at the bottom and keeps clear of it.
+        val dockW = if (::dock.isInitialized && dock.width > 0) dock.width else dp(DOCK_DP)
+        band.subtitle.maxWidth = maxOf(dp(200f), s.width() - 2 * (dockW + dp(DOCK_MARGIN_DP + 8f)))
         val textBlock = band.subtitle.height + band.paddingTop + band.paddingBottom
-        val above = dockY + dockH
-        val y = above + maxOf(0, (b.height - dp(6f) - dockH - textBlock) / 2)
+        val y = below + maxOf(0, (b.height - textBlock) / 2)
         if (bandParams.y != y) { bandParams.y = y; runCatching { wm.updateViewLayout(band, bandParams) } }
-        if (dockParams.y != dockY) { dockParams.y = dockY; runCatching { wm.updateViewLayout(dock, dockParams) } }
     }
 
     private fun setBandTouchable(on: Boolean) {
@@ -340,6 +345,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val pickerUp = android.os.SystemClock.uptimeMillis() < pickerOpenUntil
         band.visibility = if (pickerUp) View.INVISIBLE else View.VISIBLE
         dock.visibility = if (pickerUp) View.GONE else View.VISIBLE
+        if (settings.subtitleSizeSp != shownSubtitleSp) applySubtitleSize()
         if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep); dock.setSeekStep(shownSeekStep) }
         if (settings.repeatStyle != shownStyle) { shownStyle = settings.repeatStyle; dock.setHoldStyle(shownStyle == "hold") }
         val t = s.title ?: UNTITLED
@@ -708,8 +714,14 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
             onAlignNow = { track?.alignOffsetTo(position())?.let(::setOffset) },
             onChangeSubtitle = { closeSync(); openPicker() },
             onClose = { closeSync() },
+            onTextSize = { dir ->
+                settings.subtitleSizeSp += dir * Settings.SUBTITLE_SP_STEP
+                syncPanel?.setTextSize(settings.subtitleSizeSp)
+                applySubtitleSize()
+            },
         )
         panel.setOffset(track?.offsetMs ?: 0)
+        panel.setTextSize(settings.subtitleSizeSp)
         syncPanel = panel
         band.syncPanel = panel
         updateTouchability()
@@ -759,7 +771,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         @Volatile var running = false
             private set
         private const val PASS_THROUGH_ALPHA = 0.8f
-        private const val DOCK_DP = 52f
+        private const val DOCK_DP = 56f
+        private const val DOCK_MARGIN_DP = 8f
         private const val NOT_FOUND_MESSAGE_MS = 5000L
         private const val PICKER_GRACE_MS = 60_000L
         private const val PICKER_CLASS = "app.linguaflix.ui.SubtitlePickerActivity"
