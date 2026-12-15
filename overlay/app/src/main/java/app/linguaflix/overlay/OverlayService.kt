@@ -118,7 +118,11 @@ class OverlayService : Service(), GlassBandView.Actions {
             .setSmallIcon(android.R.drawable.ic_media_play)
             .addAction(Notification.Action.Builder(null, "학습 창 끄기", stop).build())
             .build()
-        startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(1, notification)
+        }
     }
 
     private fun overlayParams(touchable: Boolean) = WindowManager.LayoutParams(

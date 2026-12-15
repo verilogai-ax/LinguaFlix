@@ -7,10 +7,11 @@ object SubtitleParser {
     )
     private val htmlTag = Regex("<[^>]*>")
     private val assTag = Regex("""\{\\[^}]*}""")
+    private val BOM = Char(0xFEFF)
 
     fun parse(fileName: String, text: String): List<Cue> {
         // Both formats are "timing line + text lines" blocks; VTT only adds a header and cue settings.
-        val normalized = text.replace("\r\n", "\n").replace('\r', '\n').removePrefix("﻿")
+        val normalized = text.replace("\r\n", "\n").replace('\r', '\n').trimStart(BOM)
         val cues = mutableListOf<Cue>()
         for (block in normalized.split(Regex("\n\\s*\n"))) {
             val lines = block.split('\n')
