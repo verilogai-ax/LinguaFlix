@@ -104,6 +104,11 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         if (mode !is RepeatMode.Ab && mode !is RepeatMode.Replay) { handler.removeCallbacks(hideNudge); nudgeRow.visibility = View.GONE }
     }
 
+    fun setTranslateVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        if (translate.visibility != v) translate.visibility = v
+    }
+
     fun setTranslate(on: Boolean, busy: Boolean) {
         translate.text = if (busy) "한…" else "한"
         translate.background = if (on) Glass.pill(context, Glass.ACCENT) else null

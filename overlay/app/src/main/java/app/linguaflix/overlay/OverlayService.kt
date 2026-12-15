@@ -72,6 +72,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var controlsShown = false
     private var trackLang = "en"
     private var translatorPreparing = false
+    private var translateFailNoticed = false
 
     // Korean translation (ML Kit, on the phone)
     private var mlKit: MlKitTranslator? = null
@@ -87,7 +88,6 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         }
     }
     private val autoHide = Runnable { if (syncPanel == null) setControlsVisible(false) }
-    private val PROMPT = "자막 고르기 ▸"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -171,7 +171,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private fun addWindows() {
         band = GlassBandView(this, this)
         bandParams = overlayParams(touchable = false).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
-        band.setOnClickListener { if (track == null && snapshot.found) openPicker() else setControlsVisible(false) }
+        band.setOnClickListener { setControlsVisible(false) }
         band.subtitle.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (bottom - top != oldBottom - oldTop) relayout() }
 
         status = TextView(this).apply {
@@ -274,7 +274,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
     /** The band takes touches only while its buttons are out, or while it offers "자막 고르기". */
     private fun updateTouchability() = setBandTouchable(
-        band.visibility == View.VISIBLE && (controlsShown || syncPanel != null || (snapshot.found && track == null)),
+        band.visibility == View.VISIBLE && (controlsShown || syncPanel != null),
     )
 
     private fun touched() { if (controlsShown) { handler.removeCallbacks(autoHide); handler.postDelayed(autoHide, AUTO_HIDE_MS) } }
@@ -311,7 +311,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
         val tr = track
         when {
-            tr == null -> showMessage(if (loadJob?.isActive == true) "자막 불러오는 중…" else PROMPT)
+            // No LinguaFlix subtitle: show nothing (Netflix's own subtitle is used). Pick one via ⋯ → ⚙.
+            tr == null -> showSubtitle("")
             else -> {
                 val i = tr.indexAt(pos)
                 showSubtitle(if (i >= 0) translated(tr.cue(i).text) else "")
@@ -319,6 +320,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         }
         band.setRepeat(repeat.mode)
         dock.setRepeat(repeat.mode)
+        // [한] translates LinguaFlix's own subtitle only (Netflix's text can't be read), so hide it without one.
+        dock.setTranslateVisible(track != null)
         updateTouchability()
         renderStatus()
     }
@@ -334,7 +337,12 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         lt.cached(line)?.let { return it }
         if (lt.canTry(line) && inFlight.add(line)) {
             scope.launch {
-                runCatching { lt.translate(line) }
+                runCatching { lt.translate(line) }.onFailure { e ->
+                    if (e !is kotlinx.coroutines.CancellationException && !translateFailNoticed) {
+                        translateFailNoticed = true
+                        toast("번역에 실패했어요 (${e.message ?: e.javaClass.simpleName}) · 잠시 뒤 다시 시도해요")
+                    }
+                }
                 inFlight.remove(line)
             }
         }
@@ -406,6 +414,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     }
 
     override fun dockTranslate() {
+        if (track == null) { toast("[한]은 LinguaFlix 자막을 번역해요. 넷플릭스 자막은 넷플릭스의 '음성 및 자막'에서 한국어로 바꿔 주세요."); return }
         val on = !settings.translateOn
         settings.translateOn = on
         if (on) {
@@ -425,7 +434,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
     private fun showMessage(text: String) {
         band.subtitle.textSize = 16f
-        band.subtitle.setTextColor(if (text == PROMPT) Glass.TEXT else Glass.MUTED)
+        band.subtitle.setTextColor(Glass.MUTED)
         if (band.subtitle.text.toString() != text) band.subtitle.text = text
     }
 
