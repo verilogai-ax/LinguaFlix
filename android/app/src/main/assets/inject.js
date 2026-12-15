@@ -348,7 +348,7 @@
   }
 
   // src/main.ts
-  var APP_VERSION = "0.0.1";
+  var APP_VERSION = "0.0.2";
   var TICK_MS = 250;
   function start() {
     if (window.__linguaflixLoaded) return;

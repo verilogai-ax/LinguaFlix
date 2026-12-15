@@ -8,7 +8,9 @@ import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -52,6 +54,13 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
+        }
+
+        // Without a WebViewClient, Android hands every navigation to the system,
+        // which opens the Netflix app after login. Keep web pages here.
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                NavigationPolicy.decide(request.url.toString()) == NavigationPolicy.Decision.BLOCK
         }
 
         webView.webChromeClient = object : WebChromeClient() {
