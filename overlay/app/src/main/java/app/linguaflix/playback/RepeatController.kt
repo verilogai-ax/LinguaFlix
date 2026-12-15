@@ -89,7 +89,10 @@ class RepeatController(
         }
     }
 
-    private fun seek(to: Long, from: Long): Long { lastTarget = to; seekFrom = from; waitTicks = 0; return to }
+    /** Tell the controller about a seek made by our own buttons so it is not taken for a user jump. */
+    fun expectSeek(to: Long, from: Long) { lastTarget = to; seekFrom = from; waitTicks = 0 }
+
+    private fun seek(to: Long, from: Long): Long { expectSeek(to, from); return to }
 
     private companion object {
         const val MIN_AB_MS = 300L

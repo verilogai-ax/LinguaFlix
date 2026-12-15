@@ -14,4 +14,9 @@ class CueTrackTest {
     @Test fun nextStartFromGapAndInside() { val t = track(); assertEquals(3000L, t.nextStart(2500)); assertEquals(6000L, t.nextStart(3500)); assertNull(t.nextStart(6500)) }
     @Test fun previousStartRestartsOrGoesBack() { val t = track(); assertEquals(3000L, t.previousStart(3500 + 1000)); assertEquals(1000L, t.previousStart(3200)); assertEquals(3000L, t.previousStart(5000)) }
     @Test fun emptyTrack() { val t = CueTrack(emptyList()); assertEquals(-1, t.indexAt(0)); assertNull(t.nextStart(0)); assertNull(t.previousStart(0)) }
+    @Test fun alignOffsetUsesNearestStart() {
+        val t = track(); assertEquals(400L, t.alignOffsetTo(3400)); assertEquals(-800L, t.alignOffsetTo(5200))
+        val shifted = track(offset = 1000); assertEquals(400L, shifted.alignOffsetTo(3400)) // nearest shown start 4000 is cue b (raw 3000)
+        assertNull(CueTrack(emptyList()).alignOffsetTo(1000))
+    }
 }

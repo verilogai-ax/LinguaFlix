@@ -1,0 +1,36 @@
+package app.linguaflix.ui
+
+import android.content.Context
+
+/** User settings, kept only on this phone (SharedPreferences "settings"). */
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+
+    var seekStepMs: Long
+        get() = prefs.getLong("seek_step_ms", 5000)
+        set(v) = prefs.edit().putLong("seek_step_ms", v).apply()
+
+    /** null = repeat forever. */
+    var repeatTotal: Int?
+        get() = prefs.getInt("repeat_total", 3).takeIf { it > 0 }
+        set(v) = prefs.edit().putInt("repeat_total", v ?: 0).apply()
+
+    var abSnap: Boolean
+        get() = prefs.getBoolean("ab_snap", true)
+        set(v) = prefs.edit().putBoolean("ab_snap", v).apply()
+
+    /** en, ja or zh. */
+    var learnLang: String
+        get() = prefs.getString("learn_lang", "en") ?: "en"
+        set(v) = prefs.edit().putString("learn_lang", v).apply()
+
+    var apiKey: String?
+        get() = prefs.getString("os_api_key", null)?.takeIf { it.isNotBlank() }
+        set(v) = prefs.edit().putString("os_api_key", v?.trim()).apply()
+
+    companion object {
+        val SEEK_STEPS = listOf(3000L, 5000L, 10000L)
+        val REPEAT_TOTALS = listOf(1, 3, 5, null)
+        val LANGS = linkedMapOf("en" to "영어", "ja" to "일본어", "zh" to "중국어")
+    }
+}

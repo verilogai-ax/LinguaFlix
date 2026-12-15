@@ -39,5 +39,14 @@ class CueTrack(cues: List<Cue>, var offsetMs: Long = 0) {
         return if (posMs - startMs(i) > RESTART_WINDOW_MS || i == 0) startMs(i) else startMs(i - 1)
     }
 
+    /** "The sentence I hear now starts here": offset that puts the nearest shown cue start at [posMs]. */
+    fun alignOffsetTo(posMs: Long): Long? {
+        if (cues.isEmpty()) return null
+        val i = lastStartedIndex(posMs)
+        val best = listOf(i, i + 1).filter { it in cues.indices }
+            .minByOrNull { kotlin.math.abs(startMs(it) - posMs) } ?: 0
+        return posMs - cues[best].startMs
+    }
+
     private companion object { const val RESTART_WINDOW_MS = 1000L }
 }

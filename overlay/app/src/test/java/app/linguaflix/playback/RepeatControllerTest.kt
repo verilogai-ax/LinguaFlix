@@ -44,4 +44,10 @@ class RepeatControllerTest {
         assertNull(r.onTick(1910, 1900)); assertNull(r.onTick(1920, 1910))
         assertEquals(RepeatMode.Sentence(0, 3, 1), r.mode)
     }
+    @Test fun expectedSeekIsNotUserJump() {
+        val r = ctl(); r.tapAb(1000, false); r.tapAb(7000, false)
+        r.expectSeek(6000, 1500)
+        assertNull(r.onTick(1600, 1500))
+        assertNull(r.onTick(6000, 1600)); assertEquals(RepeatMode.Ab(1000, 7000), r.mode)
+    }
 }
