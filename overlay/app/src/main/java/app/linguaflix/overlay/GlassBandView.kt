@@ -25,9 +25,13 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         fun forward()
         fun nextSentence()
         fun openSync()
+        fun openSubtitles()
+        fun toggleSubtitle()
         fun closeOverlay()
         fun exportNotes()
     }
+
+    private lateinit var subtitleToggle: View
 
     val subtitle = TextView(context).apply {
         setTextColor(Glass.TEXT)
@@ -75,9 +79,18 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         controls.addView(iconButton(R.drawable.ic_next_sentence, "다음 문장") { actions.nextSentence() })
         controls.addView(View(context).apply { setBackgroundColor(Color.argb(46, 255, 255, 255)) },
             LayoutParams(context.dp(1f), context.dp(24f)).apply { marginStart = context.dp(4f); marginEnd = context.dp(4f) })
-        controls.addView(iconButton(R.drawable.ic_tune, "싱크·자막 설정") { actions.openSync() })
+        subtitleToggle = iconButton(R.drawable.ic_subtitles, "자막 보이기/숨기기") { actions.toggleSubtitle() }
+        controls.addView(subtitleToggle)
+        controls.addView(iconButton(R.drawable.ic_folder_open, "자막 넣기") { actions.openSubtitles() })
+        controls.addView(iconButton(R.drawable.ic_tune, "싱크·글자 크기") { actions.openSync() })
         controls.addView(iconButton(R.drawable.ic_export_doc, "Word 내보내기 (5번 반복한 문장)") { actions.exportNotes() })
         controls.addView(iconButton(R.drawable.ic_close, "학습 창 끄기") { actions.closeOverlay() })
+    }
+
+    /** Dimmed with a slash-like fade when LinguaFlix's subtitle is hidden. */
+    fun setSubtitleShown(shown: Boolean) {
+        subtitleToggle.alpha = if (shown) 1f else 0.35f
+        subtitleToggle.contentDescription = if (shown) "자막 숨기기" else "자막 보이기"
     }
 
     /** 5s and 10s have their own icons; other steps show the plain arrow with the number. */

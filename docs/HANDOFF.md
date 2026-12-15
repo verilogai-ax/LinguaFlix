@@ -3,7 +3,7 @@
 새 대화에서 이어 할 때 이 문서와 README.md를 먼저 읽으세요. 사용자와는 한국어로 대화합니다.
 
 ## 현재 상태
-- 앱: `overlay/` (Kotlin, minSdk 30, arm64 전용). 최신 0.3.8 (versionCode 16). main = phase1.1-overlay (작업 브랜치).
+- 앱: `overlay/` (Kotlin, minSdk 30, arm64 전용). 최신 0.3.9 (versionCode 17). main = phase1.1-overlay (작업 브랜치).
 - GitHub: https://github.com/verilogai-ax/LinguaFlix — push 가능. **Release 생성은 세션에서 막힘(403)** → APK·설명 글은 준비해 주고 사용자가 직접 릴리스. README 링크는 releases/latest.
 - 빌드: `cd overlay && ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon -q` (JDK 21, SDK ~/android-sdk, local.properties 필요). 실패 확인: `grep -l "<failure" app/build/test-results/testDebugUnitTest/*.xml`, lint 오류 0 유지.
 - 테스트 122개 (반복 시뮬레이션 PlaybackSimulationTest 포함). Robolectric은 Maven 429로 못 씀. 에뮬레이터 없음(/dev/kvm 없음).

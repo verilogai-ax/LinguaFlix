@@ -209,6 +209,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         // The dock is the only always-touchable spot: [반복] [A–B] [한] [⋯]; ⋯ tap = all controls, drag = move.
         dock = StudyDock(this, this).apply { visibility = View.GONE }
         dock.setTranslate(settings.translateOn, busy = false)
+        band.setSubtitleShown(settings.showSubtitle)
         // Right edge, vertically centred: clear of the player's own bottom bar (seek bar, episodes, audio & subtitles).
         dockParams = overlayParams(touchable = true).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = dp(DOCK_MARGIN_DP) }
         dock.more.setOnTouchListener(HandleTouch())
@@ -223,6 +224,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     }
 
     private var shownSubtitleSp = 0
+    private var shownSubtitleOn = true
 
     private fun applySubtitleSize() {
         shownSubtitleSp = settings.subtitleSizeSp
@@ -346,6 +348,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         band.visibility = if (pickerUp) View.INVISIBLE else View.VISIBLE
         dock.visibility = if (pickerUp) View.GONE else View.VISIBLE
         if (settings.subtitleSizeSp != shownSubtitleSp) applySubtitleSize()
+        if (settings.showSubtitle != shownSubtitleOn) { shownSubtitleOn = settings.showSubtitle; band.setSubtitleShown(shownSubtitleOn) }
         if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep); dock.setSeekStep(shownSeekStep) }
         if (settings.repeatStyle != shownStyle) { shownStyle = settings.repeatStyle; dock.setHoldStyle(shownStyle == "hold") }
         val t = s.title ?: UNTITLED
@@ -703,6 +706,16 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     override fun closeOverlay() {
         toast("학습 창을 껐어요 · 다시 켜려면 LinguaFlix 앱에서 '학습 시작'")
         stopSelf()
+    }
+
+    override fun openSubtitles() { setControlsVisible(false); openPicker() }
+    override fun dockSubtitles() = openPicker()
+
+    override fun toggleSubtitle() {
+        touched()
+        settings.showSubtitle = !settings.showSubtitle
+        band.setSubtitleShown(settings.showSubtitle)
+        toast(if (settings.showSubtitle) "LinguaFlix 자막 켬" else "LinguaFlix 자막 끔 (반복은 그대로 돼요)")
     }
 
     override fun openSync() {

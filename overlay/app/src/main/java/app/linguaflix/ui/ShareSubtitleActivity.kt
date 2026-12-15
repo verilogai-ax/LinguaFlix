@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import app.linguaflix.data.SubtitleInstaller
+import app.linguaflix.subtitle.SubtitleFile
 import app.linguaflix.data.TitleStore
 import app.linguaflix.overlay.Glass.dp
 import app.linguaflix.overlay.OverlayService
@@ -66,17 +67,18 @@ class ShareSubtitleActivity : AppCompatActivity() {
     private fun install(settings: Settings, title: String, uri: Uri?, sharedText: String?) {
         message.text = "넣는 중…"
         scope.launch {
-            val problem = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 val picked = uri?.let { SubtitleImport.read(this@ShareSubtitleActivity, it) } ?: SubtitleImport.fromSharedText(sharedText)
-                    ?: return@withContext "파일을 열 수 없어요 (20MB 넘는 파일도 못 열어요)."
+                    ?: return@withContext SubtitleFile.Result.Problem("파일을 열 수 없어요 (20MB 넘는 파일도 못 열어요).")
                 runCatching { SubtitleInstaller.install(TitleStore(this@ShareSubtitleActivity), title, settings.learnLang, picked.name, picked.bytes) }
-                    .getOrElse { "자막 파일을 처리하지 못했어요 (${SubtitleImport.describe(it)})." }
+                    .getOrElse { SubtitleFile.Result.Problem("자막 파일을 처리하지 못했어요 (${SubtitleImport.describe(it)}).") }
             }
-            if (problem != null) { message.text = "읽을 수 없는 자막 파일이에요: $problem"; return@launch }
+            if (result is SubtitleFile.Result.Problem) { message.text = "읽을 수 없는 자막 파일이에요: ${result.message}"; return@launch }
+            val lines = (result as SubtitleFile.Result.Ok).cues.size
             if (OverlayService.running) {
                 startService(Intent(this@ShareSubtitleActivity, OverlayService::class.java).setAction(OverlayService.ACTION_RELOAD_SUBTITLE))
             }
-            Toast.makeText(this@ShareSubtitleActivity, "✓ 자막을 넣었어요 · 넷플릭스로 돌아가세요", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@ShareSubtitleActivity, "✓ 자막 ${lines}문장을 넣었어요 · 영상 앱으로 돌아가세요", Toast.LENGTH_SHORT).show()
             finish()
         }
     }

@@ -12,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import app.linguaflix.data.SubtitleInstaller
+import app.linguaflix.subtitle.SubtitleFile
 import app.linguaflix.data.TitleStore
 import app.linguaflix.overlay.Glass
 import app.linguaflix.overlay.Glass.dp
@@ -61,18 +62,35 @@ class SubtitlePickerActivity : AppCompatActivity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
-            addView(Ui.title(this@SubtitlePickerActivity, "$lang 자막 고르기", 18f))
-            addView(Ui.note(this@SubtitlePickerActivity, "영어 제목 + S01E01로 검색하면 잘 찾아져요 (예: The Glory S01E03)"))
-            addView(Ui.note(this@SubtitlePickerActivity, "받은 파일은 '파일에서 선택'(다운로드 폴더가 바로 열려요), 또는 내 파일·브라우저에서 공유 → LinguaFlix"))
-            addView(query)
-            addView(LinearLayout(this@SubtitlePickerActivity).apply {
+            val ctx = this@SubtitlePickerActivity
+            // Header: which title, what it has now, and a close button.
+            addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                addView(Ui.button(this@SubtitlePickerActivity, "검색", primary = true) { search(query.text.toString()) })
-                addView(View(this@SubtitlePickerActivity), LinearLayout.LayoutParams(dp(8f), 1))
-                addView(Ui.button(this@SubtitlePickerActivity, "파일에서 선택") { pickFile.launch(arrayOf("*/*")) })
-                addView(View(this@SubtitlePickerActivity), LinearLayout.LayoutParams(dp(8f), 1))
-                addView(Ui.button(this@SubtitlePickerActivity, "닫기") { finish() })
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                addView(Ui.title(ctx, "$lang 자막 넣기", 18f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                addView(Ui.button(ctx, "닫기") { finish() })
             })
+            val current = store.load(title)?.takeIf { it.subtitleFile != null }?.let { "지금 자막: ${PickerText.shortName(it.sourceName?.takeIf { n -> !n.startsWith("msf:") } ?: "있음")}" } ?: "지금 자막: 없음"
+            addView(Ui.note(ctx, "${PickerText.titleLine(title)}\n$current"))
+
+            // 1) A file already downloaded: one big button that opens the Download folder.
+            addView(Ui.button(ctx, "다운로드 폴더에서 자막 파일 고르기", primary = true) { pickFile.launch(arrayOf("*/*")) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14f) })
+            addView(Ui.note(ctx, "SRT·VTT·SMI, ZIP도 돼요. 내 파일·브라우저에서 공유 → 'LinguaFlix 자막 넣기'로도 넣을 수 있어요."))
+
+            // 2) Search OpenSubtitles (only with a key).
+            addView(Ui.title(ctx, "인터넷에서 찾기 (OpenSubtitles)", 15f).apply { setPadding(0, dp(18f), 0, 0) })
+            if (settings.apiKey == null) {
+                addView(Ui.note(ctx, "LinguaFlix 앱의 ④ OpenSubtitles 키를 넣으면 여기서 바로 검색해서 받을 수 있어요."))
+            } else {
+                addView(Ui.note(ctx, "영어 제목 + S01E01로 찾으면 잘 나와요 (예: Kota Factory S03E03)"))
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    addView(query, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(Ui.button(ctx, "검색") { search(query.text.toString()) })
+                })
+            }
             addView(progress)
             addView(message)
             addView(results)
@@ -83,8 +101,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
         })
         window.setLayout((resources.displayMetrics.widthPixels * 0.9).toInt().coerceAtMost(dp(640f)), (resources.displayMetrics.heightPixels * 0.85).toInt())
 
-        if (query.text.isNotBlank()) search(query.text.toString(), userStarted = false)
-        else if (settings.apiKey == null) message.text = OpenSubtitlesApi.describeError(null, hasKey = false)
+        if (settings.apiKey != null && query.text.isNotBlank()) search(query.text.toString(), userStarted = false)
     }
 
     override fun onDestroy() {
@@ -156,11 +173,13 @@ class SubtitlePickerActivity : AppCompatActivity() {
     }
 
     private suspend fun finishWith(fileName: String, bytes: ByteArray) {
-        val problem = withContext(Dispatchers.IO) {
+        val result = withContext(Dispatchers.IO) {
             runCatching { SubtitleInstaller.install(store, title, settings.learnLang, fileName, bytes) }
-                .getOrElse { "자막 파일을 처리하지 못했어요 (${SubtitleImport.describe(it)})." }
+                .getOrElse { SubtitleFile.Result.Problem("자막 파일을 처리하지 못했어요 (${SubtitleImport.describe(it)}).") }
         }
-        if (problem != null) { message.text = "읽을 수 없는 자막 파일이에요: $problem"; return }
+        if (result is SubtitleFile.Result.Problem) { message.text = "읽을 수 없는 자막 파일이에요: ${result.message}"; return }
+        val lines = (result as SubtitleFile.Result.Ok).cues.size
+        android.widget.Toast.makeText(this, "✓ 자막 ${lines}문장을 넣었어요", android.widget.Toast.LENGTH_SHORT).show()
         finish()
     }
 }

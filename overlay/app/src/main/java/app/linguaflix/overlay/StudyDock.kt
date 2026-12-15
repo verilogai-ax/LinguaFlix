@@ -38,6 +38,7 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         fun dockForward()
         fun dockPrevSentence()
         fun dockNextSentence()
+        fun dockSubtitles()
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -84,6 +85,8 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
     private val translate = icon(R.drawable.ic_translate, "한국어 번역") { actions.dockTranslate() }
     private val prevSentence = icon(R.drawable.ic_prev_sentence, "이전 문장") { actions.dockPrevSentence() }
     private val nextSentence = icon(R.drawable.ic_next_sentence, "다음 문장") { actions.dockNextSentence() }
+    /** Shown instead of the sentence buttons while there is no subtitle file. */
+    private val addSubtitle = icon(R.drawable.ic_folder_open, "자막 넣기") { actions.dockSubtitles() }
     private val back = seekButton(R.drawable.ic_back_5, "뒤로") { actions.dockBack() }
     private val forward = seekButton(R.drawable.ic_forward_5, "앞으로") { actions.dockForward() }
 
@@ -105,6 +108,7 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(capsule)
         }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        capsule.addView(addSubtitle)
         capsule.addView(prevSentence)
         capsule.addView(back)
         capsule.addView(repeat)
@@ -211,6 +215,8 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
     fun setSentenceButtonsVisible(visible: Boolean) {
         val v = if (visible) View.VISIBLE else View.GONE
         if (prevSentence.visibility != v) { prevSentence.visibility = v; nextSentence.visibility = v }
+        val add = if (visible) View.GONE else View.VISIBLE
+        if (addSubtitle.visibility != add) addSubtitle.visibility = add
     }
 
     fun setTranslateVisible(visible: Boolean) {

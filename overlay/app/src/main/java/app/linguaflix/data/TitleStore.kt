@@ -15,7 +15,7 @@ fun titleKey(title: String): String {
     return key.ifEmpty { "untitled" }
 }
 
-data class TitleState(val lang: String, val subtitleFile: String?, val offsetMs: Long)
+data class TitleState(val lang: String, val subtitleFile: String?, val offsetMs: Long, val sourceName: String? = null)
 
 /** Remembers, per title, which subtitle file was used and its sync offset. Everything stays on the phone. */
 class TitleStore(context: Context) {
@@ -25,7 +25,7 @@ class TitleStore(context: Context) {
     fun load(title: String): TitleState? {
         val k = titleKey(title)
         val lang = prefs.getString("$k.lang", null) ?: return null
-        return TitleState(lang, prefs.getString("$k.file", null), prefs.getLong("$k.offset", 0))
+        return TitleState(lang, prefs.getString("$k.file", null), prefs.getLong("$k.offset", 0), prefs.getString("$k.name", null))
     }
 
     fun saveSubtitle(title: String, lang: String, fileName: String, bytes: ByteArray) {
@@ -35,7 +35,7 @@ class TitleStore(context: Context) {
         dir.listFiles { f -> f.nameWithoutExtension == k }?.forEach { it.delete() }
         val file = File(dir, "$k.$ext")
         file.writeBytes(bytes)
-        prefs.edit().putString("$k.lang", lang).putString("$k.file", file.name).putLong("$k.offset", 0).apply()
+        prefs.edit().putString("$k.lang", lang).putString("$k.file", file.name).putString("$k.name", fileName).putLong("$k.offset", 0).apply()
     }
 
     fun saveOffset(title: String, offsetMs: Long) {
