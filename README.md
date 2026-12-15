@@ -4,10 +4,10 @@
 넷플릭스 앱 위에 **외국어 자막**과 **반복 버튼**을 띄워 한 문장을 여러 번 듣고, 5번 반복한 문장은 **Word 문서**로 모아 볼 수 있어요.
 
 - 대상 기기: 갤럭시 Z 폴드 (Android 11 이상, 64비트 ARM)
-- 현재 버전: **0.3.4**
+- 현재 버전: **0.3.5**
 - 넷플릭스 앱을 바꾸지 않아요. 넷플릭스 위에 투명한 학습 창을 얹는 방식이에요.
 
-### 📥 [최신 APK 내려받기 (v0.3.4)](https://github.com/verilogai-ax/LinguaFlix/releases/latest)
+### 📥 [최신 APK 내려받기](https://github.com/verilogai-ax/LinguaFlix/releases/latest)
 모든 버전: [Releases](https://github.com/verilogai-ax/LinguaFlix/releases)
 
 ---
@@ -27,7 +27,7 @@
 - **이전 문장 / 다음 문장** (LinguaFlix 자막 파일이 있을 때)
 
 ### 자막과 번역
-- **외국어 자막 표시** — OpenSubtitles에서 자동 검색하거나 자막 파일(SRT, VTT)을 직접 골라요. 싱크를 0.1초 단위로 맞출 수 있어요.
+- **외국어 자막 표시** — OpenSubtitles에서 자동 검색하거나 자막 파일(SRT, VTT, SMI, ZIP 압축)을 직접 골라요. 싱크를 0.1초 단위로 맞출 수 있어요.
 - **[한] 한국어 번역** — 폰 안에서(ML Kit) 번역해요. 처음 한 번 번역 데이터(약 30MB)를 받아요.
 - 넷플릭스 자체 자막만 쓰고 싶으면 "LinguaFlix 자막 화면에 보이기"를 끄세요.
 - 학습 언어: 영어, 일본어, 중국어
@@ -65,7 +65,7 @@
 opensubtitles.com 무료 가입 → 프로필의 **API consumers** → 새로 만들기 → 키 복사 → 앱의 ④ 칸에 붙여넣기.
 키는 이 폰에만 저장돼요. 키가 없어도 자막 파일을 직접 고를 수 있어요.
 
-자막 찾기 팁: 영어 제목 + `S01E01` 형식으로 검색하세요. opensubtitles.com, subdl.com, subsource.net 등에서 받은 SRT 파일도 쓸 수 있어요.
+자막 찾기 팁: 영어 제목 + `S01E01` 형식으로 검색하세요. opensubtitles.com, subdl.com, subsource.net 등에서 받은 SRT·SMI 파일이나 ZIP 압축 파일을 그대로 골라도 돼요. 못 읽는 파일이면 이유(웹페이지가 저장됨, ASS 형식 등)를 알려 줘요.
 
 ---
 
@@ -125,6 +125,7 @@ android/, inject/, overlay-spike/   초기 시험 버전 (기록용)
 ## 버전 기록
 | 버전 | 내용 |
 |---|---|
+| 0.3.5 | 자막 파일 읽기 강화: ZIP·GZ 압축, SMI(SAMI), 밀리초 없는 시간, 빈 줄 없는 SRT, BOM 없는 UTF-16. 못 읽으면 이유 표시 |
 | 0.3.4 | 버튼 줄을 자막 아래 가운데로, 이전/다음 문장·5초 뒤로/앞으로 항상 표시 |
 | 0.3.3 | 반복 아이콘의 "1" 제거, 옆에 ×5 표시 |
 | 0.3.2 | 반복이 1번만 되던 문제 수정 (넷플릭스가 앞쪽에 도착하는 경우) |

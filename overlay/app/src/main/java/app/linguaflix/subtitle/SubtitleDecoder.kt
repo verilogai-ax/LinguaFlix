@@ -9,6 +9,7 @@ import java.nio.charset.CodingErrorAction
 object SubtitleDecoder {
     fun decode(bytes: ByteArray, lang: String): String {
         bomCharset(bytes)?.let { (charset, skip) -> return String(bytes, skip, bytes.size - skip, charset) }
+        utf16WithoutBom(bytes)?.let { return String(bytes, it) }
         strict(bytes, Charsets.UTF_8)?.let { return it }
         val fallbacks = when (lang) {
             "ja" -> listOf("windows-31j", "Shift_JIS", "EUC-JP")
@@ -33,6 +34,20 @@ object SubtitleDecoder {
             "再书書部水像眼等体體加电電主界门門利海受听聽表少先口由死安写寫性马馬光白或住难難望教命花结結" +
             "乐樂色吗嗎吧呢啊今校气氣私人日本語言今何見行来時間"
         ).toSet()
+
+    /** UTF-16 saved without a BOM: every other byte of plain text is zero. */
+    private fun utf16WithoutBom(b: ByteArray): Charset? {
+        val n = minOf(b.size, 4000) / 2 * 2
+        if (n < 8) return null
+        var evenZero = 0; var oddZero = 0
+        for (i in 0 until n) if (b[i] == 0.toByte()) { if (i % 2 == 0) evenZero++ else oddZero++ }
+        val half = n / 2
+        return when {
+            oddZero > half * 0.3 && evenZero < half * 0.05 -> Charsets.UTF_16LE
+            evenZero > half * 0.3 && oddZero < half * 0.05 -> Charsets.UTF_16BE
+            else -> null
+        }
+    }
 
     private fun bomCharset(b: ByteArray): Pair<Charset, Int>? = when {
         b.size >= 3 && b[0] == 0xEF.toByte() && b[1] == 0xBB.toByte() && b[2] == 0xBF.toByte() -> Charsets.UTF_8 to 3

@@ -29,7 +29,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Dialog over Netflix: search OpenSubtitles for this title, or pick a .srt/.vtt file. */
+/** Dialog over Netflix: search OpenSubtitles for this title, or pick a subtitle file (SRT, VTT, SMI, also zipped). */
 class SubtitlePickerActivity : AppCompatActivity() {
     private val scope = MainScope()
     private lateinit var settings: Settings
@@ -152,10 +152,6 @@ class SubtitlePickerActivity : AppCompatActivity() {
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) c.getString(0) else null
         } ?: uri.lastPathSegment ?: ""
-        if (!name.lowercase().let { it.endsWith(".srt") || it.endsWith(".vtt") }) {
-            message.text = "SRT 또는 VTT 자막 파일만 쓸 수 있어요."
-            return
-        }
         scope.launch {
             val bytes = withContext(Dispatchers.IO) { runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
             if (bytes == null) { message.text = "파일을 열 수 없어요."; return@launch }
@@ -164,8 +160,11 @@ class SubtitlePickerActivity : AppCompatActivity() {
     }
 
     private suspend fun finishWith(fileName: String, bytes: ByteArray) {
-        val ok = withContext(Dispatchers.IO) { runCatching { SubtitleInstaller.install(store, title, settings.learnLang, fileName, bytes) }.getOrDefault(false) }
-        if (!ok) { message.text = "읽을 수 없는 자막 파일이에요. 다른 자막을 골라 주세요."; return }
+        val problem = withContext(Dispatchers.IO) {
+            runCatching { SubtitleInstaller.install(store, title, settings.learnLang, fileName, bytes) }
+                .getOrElse { "자막 파일을 저장하지 못했어요 (${it.javaClass.simpleName})." }
+        }
+        if (problem != null) { message.text = "읽을 수 없는 자막 파일이에요: $problem"; return }
         finish()
     }
 }
