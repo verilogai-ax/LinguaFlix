@@ -209,9 +209,10 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         // The dock is the only always-touchable spot: [반복] [A–B] [한] [⋯]; ⋯ tap = all controls, drag = move.
         dock = StudyDock(this, this).apply { visibility = View.GONE }
         dock.setTranslate(settings.translateOn, busy = false)
-        dockParams = overlayParams(touchable = true).apply { gravity = Gravity.BOTTOM or Gravity.END; x = dp(16f) }
+        // Bottom centre, under the subtitle line (the line keeps the full width).
+        dockParams = overlayParams(touchable = true).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
         dock.more.setOnTouchListener(HandleTouch())
-        dock.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) relayout() }
+        dock.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) relayout() }
 
         runCatching {
             wm.addView(status, statusParams)
@@ -231,12 +232,13 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val s = screen()
         val b = BandLayout.compute(s.width(), s.height(), dp(MIN_BAND_DP), userOffset)
         val below = s.height() - (b.top + b.height)
-        // Keep the centred line clear of the dock on the right (and symmetric on the left).
-        val dockW = if (::dock.isInitialized && dock.width > 0) dock.width else dp(260f)
-        band.subtitle.maxWidth = maxOf(dp(200f), s.width() - 2 * (dockW + dp(16f) + dp(8f)))
+        // The dock row sits at the bottom of the band area; the subtitle is centred in the space above it.
+        band.subtitle.maxWidth = maxOf(dp(200f), s.width() - dp(48f))
+        val dockH = if (::dock.isInitialized && dock.height > 0) dock.height else dp(DOCK_DP)
+        val dockY = below + dp(6f)
         val textBlock = band.subtitle.height + band.paddingTop + band.paddingBottom
-        val y = below + maxOf(0, (b.height - textBlock) / 2)
-        val dockY = below + maxOf(0, (b.height - dp(DOCK_DP)) / 2)
+        val above = dockY + dockH
+        val y = above + maxOf(0, (b.height - dp(6f) - dockH - textBlock) / 2)
         if (bandParams.y != y) { bandParams.y = y; runCatching { wm.updateViewLayout(band, bandParams) } }
         if (dockParams.y != dockY) { dockParams.y = dockY; runCatching { wm.updateViewLayout(dock, dockParams) } }
     }
@@ -338,7 +340,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val pickerUp = android.os.SystemClock.uptimeMillis() < pickerOpenUntil
         band.visibility = if (pickerUp) View.INVISIBLE else View.VISIBLE
         dock.visibility = if (pickerUp) View.GONE else View.VISIBLE
-        if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep) }
+        if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep); dock.setSeekStep(shownSeekStep) }
         if (settings.repeatStyle != shownStyle) { shownStyle = settings.repeatStyle; dock.setHoldStyle(shownStyle == "hold") }
         val t = s.title ?: UNTITLED
         if (t != title) loadTitle(t, if (title == null && t == loadedTitle) "자막 다시 불러옴" else "작품 바뀜")
@@ -361,6 +363,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         dock.setRange(rangeText())
         // [한] translates LinguaFlix's own subtitle only (Netflix's text can't be read), so hide it without one.
         dock.setTranslateVisible(track != null && settings.showSubtitle)
+        dock.setSentenceButtonsVisible(track != null)
         updateTouchability()
         renderStatus()
     }
@@ -537,6 +540,11 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         }
         return foreground.visible(now) != false
     }
+
+    override fun dockBack() = back()
+    override fun dockForward() = forward()
+    override fun dockPrevSentence() = previousSentence()
+    override fun dockNextSentence() = nextSentence()
 
     override fun dockAb() {
         repeat.tapAb(position(), settings.abSnap)

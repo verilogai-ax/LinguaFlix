@@ -33,6 +33,10 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         fun dockAbClear()
         fun dockTranslate()
         fun dockNudge(edge: Edge, deltaMs: Long)
+        fun dockBack()
+        fun dockForward()
+        fun dockPrevSentence()
+        fun dockNextSentence()
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -77,6 +81,10 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         setOnLongClickListener { actions.dockAbClear(); true }
     }
     private val translate = icon(R.drawable.ic_translate, "한국어 번역") { actions.dockTranslate() }
+    private val prevSentence = icon(R.drawable.ic_prev_sentence, "이전 문장") { actions.dockPrevSentence() }
+    private val nextSentence = icon(R.drawable.ic_next_sentence, "다음 문장") { actions.dockNextSentence() }
+    private val back = seekButton(R.drawable.ic_back_5, "뒤로") { actions.dockBack() }
+    private val forward = seekButton(R.drawable.ic_forward_5, "앞으로") { actions.dockForward() }
 
     /** Tap = all controls, drag = move the band (wired by the service). */
     val more: View = icon(R.drawable.ic_more, "버튼 더 보기 · 끌어서 위치 이동") {}
@@ -86,11 +94,22 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
 
     init {
         orientation = VERTICAL
-        gravity = Gravity.END
+        gravity = Gravity.CENTER_HORIZONTAL
         addView(nudgeRow, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = context.dp(6f) })
         addView(range, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = context.dp(6f) })
-        addView(capsule, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        // One row: [이전 문장][뒤로 5][반복][앞으로 5][다음 문장] | [A–B][한][⋯]. Scrolls sideways on a narrow screen.
+        addView(android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(capsule)
+        }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        capsule.addView(prevSentence)
+        capsule.addView(back)
         capsule.addView(repeat)
+        capsule.addView(forward)
+        capsule.addView(nextSentence)
+        capsule.addView(View(context).apply { setBackgroundColor(Color.argb(46, 255, 255, 255)) },
+            LayoutParams(context.dp(1f), context.dp(24f)).apply { marginStart = context.dp(4f); marginEnd = context.dp(4f) })
         capsule.addView(ab)
         capsule.addView(translate)
         capsule.addView(more)
@@ -172,6 +191,25 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         if (mode !is RepeatMode.Ab && mode !is RepeatMode.Replay) { handler.removeCallbacks(hideNudge); nudgeRow.visibility = View.GONE }
     }
 
+    /** 5s and 10s have their own icons; other steps show the plain arrow with the number. */
+    fun setSeekStep(ms: Long) {
+        val (b, f, label) = when (ms) {
+            5000L -> Triple(R.drawable.ic_back_5, R.drawable.ic_forward_5, "")
+            10000L -> Triple(R.drawable.ic_back_10, R.drawable.ic_forward_10, "")
+            else -> Triple(R.drawable.ic_back_any, R.drawable.ic_forward_any, (ms / 1000).toString())
+        }
+        back.setCompoundDrawablesRelativeWithIntrinsicBounds(b, 0, 0, 0)
+        forward.setCompoundDrawablesRelativeWithIntrinsicBounds(f, 0, 0, 0)
+        back.text = label; forward.text = label
+        back.contentDescription = "${ms / 1000}초 뒤로"; forward.contentDescription = "${ms / 1000}초 앞으로"
+    }
+
+    /** Previous/next sentence need a LinguaFlix subtitle file. */
+    fun setSentenceButtonsVisible(visible: Boolean) {
+        val v = if (visible) View.VISIBLE else View.GONE
+        if (prevSentence.visibility != v) { prevSentence.visibility = v; nextSentence.visibility = v }
+    }
+
     fun setTranslateVisible(visible: Boolean) {
         val v = if (visible) View.VISIBLE else View.GONE
         if (translate.visibility != v) translate.visibility = v
@@ -180,6 +218,17 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
     fun setTranslate(on: Boolean, busy: Boolean) {
         translate.background = if (on) Glass.pill(context, Glass.ACCENT) else null
         translate.alpha = if (busy) 0.5f else 1f
+    }
+
+    private fun seekButton(res: Int, description: String, onClick: () -> Unit) = TextView(context).apply {
+        contentDescription = description
+        setTextColor(Glass.TEXT); textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        minWidth = context.dp(44f); minHeight = context.dp(44f)
+        setPadding(context.dp(8f), 0, context.dp(8f), 0)
+        setCompoundDrawablesRelativeWithIntrinsicBounds(res, 0, 0, 0)
+        compoundDrawablePadding = context.dp(2f)
+        setOnClickListener { onClick() }
     }
 
     private fun icon(res: Int, description: String, onClick: () -> Unit) = FrameLayout(context).apply {
