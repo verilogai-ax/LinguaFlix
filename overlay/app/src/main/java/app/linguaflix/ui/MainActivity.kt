@@ -93,7 +93,9 @@ class MainActivity : AppCompatActivity() {
             addView(Ui.choices(this@MainActivity, Settings.LANGS.values.toList(), langs.indexOf(settings.learnLang).coerceAtLeast(0)) { settings.learnLang = langs[it] })
             addView(Ui.note(this@MainActivity, "뒤로·앞으로 이동 간격"))
             addView(Ui.choices(this@MainActivity, Settings.SEEK_STEPS.map { "${it / 1000}초" }, Settings.SEEK_STEPS.indexOf(settings.seekStepMs).coerceAtLeast(0)) { settings.seekStepMs = Settings.SEEK_STEPS[it] })
-            addView(Ui.note(this@MainActivity, "한 문장 반복 횟수"))
+            addView(Ui.note(this@MainActivity, "다시 듣기 길이 (자막이 없을 때 [반복])"))
+            addView(Ui.choices(this@MainActivity, Settings.REPLAY_LENGTHS.map { "${it / 1000}초" }, Settings.REPLAY_LENGTHS.indexOf(settings.replayMs).coerceAtLeast(0)) { settings.replayMs = Settings.REPLAY_LENGTHS[it] })
+            addView(Ui.note(this@MainActivity, "반복 횟수 (처음 재생 뒤)"))
             addView(Ui.choices(this@MainActivity, Settings.REPEAT_TOTALS.map { it?.let { n -> "${n}번" } ?: "무한" }, Settings.REPEAT_TOTALS.indexOf(settings.repeatTotal).coerceAtLeast(0)) { settings.repeatTotal = Settings.REPEAT_TOTALS[it] })
             addView(Switch(this@MainActivity).apply {
                 text = "A–B 구간을 문장 경계에 맞추기"

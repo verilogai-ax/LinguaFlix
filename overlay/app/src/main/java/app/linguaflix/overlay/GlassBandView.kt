@@ -82,9 +82,13 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
     }
 
     fun setRepeat(mode: RepeatMode) {
-        val sentence = mode as? RepeatMode.Sentence
-        repeatButton.text = sentence?.let { "${it.played}/${it.total ?: "∞"}" } ?: ""
-        repeatButton.background = if (sentence != null) Glass.pill(context, Glass.ACCENT) else null
+        val count = when (mode) {
+            is RepeatMode.Sentence -> "${mode.played}/${mode.total ?: "∞"}"
+            is RepeatMode.Replay -> "${mode.played}/${mode.total ?: "∞"}"
+            else -> null
+        }
+        repeatButton.text = count ?: ""
+        repeatButton.background = if (count != null) Glass.pill(context, Glass.ACCENT) else null
         abButton.text = if (mode is RepeatMode.AbPending) "A…" else "A–B"
         abButton.background = when (mode) {
             is RepeatMode.Ab -> Glass.pill(context, Glass.ACCENT)

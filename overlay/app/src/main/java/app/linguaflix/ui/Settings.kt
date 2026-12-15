@@ -15,6 +15,15 @@ class Settings(context: Context) {
         get() = prefs.getInt("repeat_total", 3).takeIf { it > 0 }
         set(v) = prefs.edit().putInt("repeat_total", v ?: 0).apply()
 
+    /** "방금 N초 다시 듣기" length, used when there is no subtitle line. */
+    var replayMs: Long
+        get() = prefs.getLong("replay_ms", 4000)
+        set(v) = prefs.edit().putLong("replay_ms", v).apply()
+
+    var translateOn: Boolean
+        get() = prefs.getBoolean("translate_on", false)
+        set(v) = prefs.edit().putBoolean("translate_on", v).apply()
+
     var abSnap: Boolean
         get() = prefs.getBoolean("ab_snap", true)
         set(v) = prefs.edit().putBoolean("ab_snap", v).apply()
@@ -29,6 +38,7 @@ class Settings(context: Context) {
         set(v) = prefs.edit().putString("os_api_key", v?.trim()).apply()
 
     companion object {
+        val REPLAY_LENGTHS = listOf(3000L, 4000L, 6000L)
         val SEEK_STEPS = listOf(3000L, 5000L, 10000L)
         val REPEAT_TOTALS = listOf(1, 3, 5, null)
         val LANGS = linkedMapOf("en" to "영어", "ja" to "일본어", "zh" to "중국어")

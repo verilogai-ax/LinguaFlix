@@ -21,6 +21,7 @@ import app.linguaflix.overlay.OverlayService
 import app.linguaflix.subs.OpenSubtitlesApi
 import app.linguaflix.subs.OpenSubtitlesClient
 import app.linguaflix.subs.OpenSubtitlesException
+import app.linguaflix.subs.QuerySuggestion
 import app.linguaflix.subs.SubtitleResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -48,8 +49,8 @@ class SubtitlePickerActivity : AppCompatActivity() {
         val lang = Settings.LANGS[settings.learnLang] ?: settings.learnLang
 
         val query = EditText(this).apply {
-            setText(if (title == OverlayService.UNTITLED) "" else title)
-            hint = "작품 이름 (예: The Office S02E01)"
+            setText(QuerySuggestion.suggest(store.loadQuery(title), store.lastQuery(), title))
+            hint = "작품 이름 (예: The Glory S01E03)"
             setTextColor(Glass.TEXT); setHintTextColor(Glass.MUTED)
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -63,6 +64,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
             addView(Ui.title(this@SubtitlePickerActivity, "$lang 자막 고르기", 18f))
+            addView(Ui.note(this@SubtitlePickerActivity, "영어 제목 + S01E01로 검색하면 잘 찾아져요 (예: The Glory S01E03)"))
             addView(query)
             addView(LinearLayout(this@SubtitlePickerActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -102,6 +104,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
         results.removeAllViews()
         if (key == null) { message.text = OpenSubtitlesApi.describeError(null, hasKey = false); return }
         if (q.isBlank()) { message.text = "작품 이름을 넣어 주세요."; return }
+        store.saveQuery(title, q.trim())
         message.text = "검색 중…"
         busy(true)
         scope.launch {

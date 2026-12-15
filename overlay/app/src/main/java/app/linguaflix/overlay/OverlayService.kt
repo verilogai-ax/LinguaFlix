@@ -27,7 +27,10 @@ import app.linguaflix.netflix.SessionSnapshot
 import app.linguaflix.overlay.Glass.dp
 import app.linguaflix.playback.PlaybackMath
 import app.linguaflix.playback.RepeatController
+import app.linguaflix.playback.Edge
 import app.linguaflix.playback.RepeatMode
+import app.linguaflix.translate.LineTranslator
+import app.linguaflix.translate.MlKitTranslator
 import app.linguaflix.subtitle.CueTrack
 import app.linguaflix.ui.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +43,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /** The study window over Netflix: glass band with the foreign subtitle and controls, plus a status line. */
-class OverlayService : Service(), GlassBandView.Actions {
+class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var wm: WindowManager
@@ -51,8 +54,8 @@ class OverlayService : Service(), GlassBandView.Actions {
     private lateinit var status: TextView
     private lateinit var bandParams: WindowManager.LayoutParams
     private lateinit var statusParams: WindowManager.LayoutParams
-    private lateinit var handle: TextView
-    private lateinit var handleParams: WindowManager.LayoutParams
+    private lateinit var dock: StudyDock
+    private lateinit var dockParams: WindowManager.LayoutParams
     private var bandTouchable: Boolean? = null
     private var notFoundTicks = 0
     private var shownSeekStep = 0L
@@ -67,6 +70,14 @@ class OverlayService : Service(), GlassBandView.Actions {
     private var previousPos: Long? = null
     private var syncPanel: SyncPanel? = null
     private var controlsShown = false
+    private var trackLang = "en"
+
+    // Korean translation (ML Kit, on the phone)
+    private var mlKit: MlKitTranslator? = null
+    private var lines: LineTranslator? = null
+    private var translatorLang: String? = null
+    private var translatorReady = false
+    private val inFlight = mutableSetOf<String>()
 
     private val tick = object : Runnable {
         override fun run() {
@@ -102,11 +113,12 @@ class OverlayService : Service(), GlassBandView.Actions {
 
     override fun onDestroy() {
         running = false
+        mlKit?.close()
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
         if (::band.isInitialized) runCatching { wm.removeView(band) }
         if (::status.isInitialized) runCatching { wm.removeView(status) }
-        if (::handle.isInitialized) runCatching { wm.removeView(handle) }
+        if (::dock.isInitialized) runCatching { wm.removeView(dock) }
         super.onDestroy()
     }
 
@@ -166,22 +178,16 @@ class OverlayService : Service(), GlassBandView.Actions {
         }
         statusParams = overlayParams(touchable = false).apply { gravity = Gravity.TOP or Gravity.START }
 
-        // Small handle: the only always-touchable spot. Tap = controls, drag = move the band.
-        handle = TextView(this).apply {
-            text = "⋯"; setTextColor(Glass.TEXT); textSize = 20f; gravity = Gravity.CENTER
-            background = Glass.capsule(this@OverlayService, 22f)
-            contentDescription = "학습 버튼 보이기"
-            visibility = View.GONE
-        }
-        handleParams = overlayParams(touchable = true).apply {
-            width = dp(44f); height = dp(44f); gravity = Gravity.BOTTOM or Gravity.END; x = dp(16f)
-        }
-        handle.setOnTouchListener(HandleTouch())
+        // The dock is the only always-touchable spot: [반복] [A–B] [한] [⋯]; ⋯ tap = all controls, drag = move.
+        dock = StudyDock(this, this).apply { visibility = View.GONE }
+        dock.setTranslate(settings.translateOn, busy = false)
+        dockParams = overlayParams(touchable = true).apply { gravity = Gravity.BOTTOM or Gravity.END; x = dp(16f) }
+        dock.more.setOnTouchListener(HandleTouch())
 
         runCatching {
             wm.addView(status, statusParams)
             wm.addView(band, bandParams)
-            wm.addView(handle, handleParams)
+            wm.addView(dock, dockParams)
         }.onFailure { stopSelf(); return }
         relayout()
     }
@@ -199,9 +205,9 @@ class OverlayService : Service(), GlassBandView.Actions {
         band.subtitle.maxWidth = (s.width() * 0.9).toInt()
         val textBlock = band.subtitle.height + band.paddingTop + band.paddingBottom
         val y = below + maxOf(0, (b.height - textBlock) / 2)
-        val handleY = below + maxOf(0, (b.height - dp(44f)) / 2)
+        val dockY = below + maxOf(0, (b.height - dp(DOCK_DP)) / 2)
         if (bandParams.y != y) { bandParams.y = y; runCatching { wm.updateViewLayout(band, bandParams) } }
-        if (handleParams.y != handleY) { handleParams.y = handleY; runCatching { wm.updateViewLayout(handle, handleParams) } }
+        if (dockParams.y != dockY) { dockParams.y = dockY; runCatching { wm.updateViewLayout(dock, dockParams) } }
     }
 
     private fun setBandTouchable(on: Boolean) {
@@ -276,7 +282,7 @@ class OverlayService : Service(), GlassBandView.Actions {
             previousPos = null
             if (controlsShown) setControlsVisible(false)
             if (syncPanel != null) closeSync()
-            handle.visibility = View.GONE
+            dock.visibility = View.GONE
             notFoundTicks++
             showMessage(if (s.permissionMissing) "알림 접근을 허용해 주세요 (LinguaFlix 앱에서)" else "넷플릭스에서 영상을 재생하세요")
             band.visibility = if (notFoundTicks * TICK_MS < NOT_FOUND_MESSAGE_MS) View.VISIBLE else View.INVISIBLE
@@ -287,7 +293,7 @@ class OverlayService : Service(), GlassBandView.Actions {
         notFoundTicks = 0
         val pickerUp = android.os.SystemClock.uptimeMillis() < pickerOpenUntil
         band.visibility = if (pickerUp) View.INVISIBLE else View.VISIBLE
-        handle.visibility = if (pickerUp) View.GONE else View.VISIBLE
+        dock.visibility = if (pickerUp) View.GONE else View.VISIBLE
         if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep) }
         val t = s.title ?: UNTITLED
         if (t != title) loadTitle(t)
@@ -301,12 +307,97 @@ class OverlayService : Service(), GlassBandView.Actions {
             tr == null -> showMessage(if (loadJob?.isActive == true) "자막 불러오는 중…" else PROMPT)
             else -> {
                 val i = tr.indexAt(pos)
-                showSubtitle(if (i >= 0) tr.cue(i).text else "")
+                showSubtitle(if (i >= 0) translated(tr.cue(i).text) else "")
             }
         }
         band.setRepeat(repeat.mode)
+        dock.setRepeat(repeat.mode)
         updateTouchability()
         renderStatus()
+    }
+
+    // ---- translation ----
+
+    /** The line to show: its Korean translation when [한] is on and ready, else the original (translation starts). */
+    private fun translated(line: String): String {
+        if (!settings.translateOn) return line
+        if (translatorLang != trackLang) prepareTranslator()
+        val lt = lines ?: return line
+        if (!translatorReady) return line
+        lt.cached(line)?.let { return it }
+        if (inFlight.add(line)) {
+            scope.launch {
+                runCatching { lt.translate(line) }
+                inFlight.remove(line)
+            }
+        }
+        return line
+    }
+
+    private fun prepareTranslator() {
+        mlKit?.close()
+        val lang = trackLang
+        val engine = MlKitTranslator(lang)
+        mlKit = engine
+        lines = LineTranslator({ engine.translate(it) })
+        translatorLang = lang
+        translatorReady = false
+        inFlight.clear()
+        dock.setTranslate(on = true, busy = true)
+        // Only mention the download when it actually takes a while (first time).
+        val slowNote = Runnable { toast("한국어 번역 준비 중… (처음 한 번 약 30MB)") }
+        handler.postDelayed(slowNote, 1500)
+        scope.launch {
+            try {
+                engine.prepare()
+                handler.removeCallbacks(slowNote)
+                if (mlKit === engine) { translatorReady = true; dock.setTranslate(on = settings.translateOn, busy = false) }
+            } catch (e: Exception) {
+                handler.removeCallbacks(slowNote)
+                if (mlKit !== engine) return@launch
+                settings.translateOn = false
+                translatorLang = null
+                dock.setTranslate(on = false, busy = false)
+                toast("번역을 준비하지 못했어요 · 인터넷 확인 후 [한]을 다시 눌러 주세요")
+            }
+        }
+    }
+
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
+
+    // ---- dock ----
+
+    override fun dockRepeat() {
+        repeat.tapRepeat(position(), settings.repeatTotal, settings.replayMs)
+        if (repeat.mode is RepeatMode.Replay) dock.showNudge()
+        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode)
+    }
+
+    override fun dockAb() {
+        repeat.tapAb(position(), settings.abSnap)
+        if (repeat.mode is RepeatMode.Ab) dock.showNudge()
+        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode)
+    }
+
+    override fun dockAbClear() {
+        if (repeat.mode is RepeatMode.Ab || repeat.mode is RepeatMode.AbPending) repeat.clear()
+        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode)
+    }
+
+    override fun dockNudge(edge: Edge, deltaMs: Long) {
+        repeat.nudge(edge, deltaMs)
+        dock.setRepeat(repeat.mode)
+    }
+
+    override fun dockTranslate() {
+        val on = !settings.translateOn
+        settings.translateOn = on
+        if (on) {
+            if (translatorLang != trackLang || !translatorReady) prepareTranslator()
+            dock.setTranslate(on = true, busy = !translatorReady)
+        } else {
+            dock.setTranslate(on = false, busy = false)
+        }
     }
 
     private fun showSubtitle(text: String) {
@@ -353,7 +444,7 @@ class OverlayService : Service(), GlassBandView.Actions {
             val cues = withContext(Dispatchers.IO) {
                 runCatching { store.readSubtitle(state)?.let { SubtitleInstaller.parse(state.subtitleFile ?: "", it, state.lang) } }.getOrNull()
             } ?: return@launch
-            if (title == newTitle) track = CueTrack(cues, state.offsetMs)
+            if (title == newTitle) { trackLang = state.lang; track = CueTrack(cues, state.offsetMs) }
         }
     }
 
@@ -366,7 +457,7 @@ class OverlayService : Service(), GlassBandView.Actions {
         if (!snapshot.found) return
         val pos = position()
         val target = PlaybackMath.seekTarget(pos, delta, snapshot.durationMs)
-        if (repeat.mode is RepeatMode.Sentence) repeat.clear()
+        if (repeat.mode is RepeatMode.Sentence || repeat.mode is RepeatMode.Replay) repeat.clear()
         repeat.expectSeek(target, pos)
         session.seekTo(target)
     }
@@ -391,14 +482,12 @@ class OverlayService : Service(), GlassBandView.Actions {
 
     override fun toggleRepeat() {
         touched()
-        repeat.toggleSentence(position(), settings.repeatTotal)
-        band.setRepeat(repeat.mode)
+        dockRepeat()
     }
 
     override fun tapAb() {
         touched()
-        repeat.tapAb(position(), settings.abSnap)
-        band.setRepeat(repeat.mode)
+        dockAb()
     }
 
     override fun openSync() {
@@ -437,7 +526,7 @@ class OverlayService : Service(), GlassBandView.Actions {
         setControlsVisible(false)
         pickerOpenUntil = android.os.SystemClock.uptimeMillis() + PICKER_GRACE_MS
         band.visibility = View.INVISIBLE
-        handle.visibility = View.GONE
+        dock.visibility = View.GONE
         updateTouchability()
         val intent = Intent().setClassName(this, PICKER_CLASS)
             .putExtra(EXTRA_TITLE, title ?: snapshot.title ?: "")
@@ -453,6 +542,7 @@ class OverlayService : Service(), GlassBandView.Actions {
         @Volatile var running = false
             private set
         private const val PASS_THROUGH_ALPHA = 0.8f
+        private const val DOCK_DP = 52f
         private const val NOT_FOUND_MESSAGE_MS = 5000L
         private const val PICKER_GRACE_MS = 60_000L
         private const val PICKER_CLASS = "app.linguaflix.ui.SubtitlePickerActivity"
