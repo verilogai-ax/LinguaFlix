@@ -2,4 +2,7 @@
     <string name="app_name">LinguaFlix</string>
     <string name="webview_unsupported">이 기기의 WebView는 지원되지 않아요 — Play 스토어에서 Android System WebView를 업데이트하세요</string>
     <string name="copied">진단 결과를 복사했어요</string>
+    <string name="start_title">시작 방법</string>
+    <string name="start_with_subtitles">자막 기능 켜고 시작</string>
+    <string name="start_without_script">자막 기능 끄고 시작 (문제 확인용)</string>
 </resources>

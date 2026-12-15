@@ -15,7 +15,7 @@ declare global {
   }
 }
 
-const APP_VERSION = '0.0.2';
+const APP_VERSION = '0.0.3';
 const TICK_MS = 250;
 
 function start() {
@@ -36,7 +36,22 @@ function start() {
   let activeId: number | null = null;
   const manifests = new Map<number, SubtitleTrack[]>();
 
-  const report = () => buildReport(checks, { userAgent: navigator.userAgent, appVersion: APP_VERSION });
+  const pageErrors: string[] = [];
+  const recordError = (msg: string) => {
+    if (pageErrors.length < 5) pageErrors.push(msg.slice(0, 160));
+    overlay?.setReport(report());
+  };
+  window.addEventListener('error', e => recordError(e.message || String(e.error)));
+  window.addEventListener('unhandledrejection', e => recordError(`Promise: ${String(e.reason)}`));
+  const platformInfo = () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const uad = (navigator as any).userAgentData;
+    return uad ? `${uad.platform} (mobile: ${uad.mobile})` : '정보 없음';
+  };
+  const report = () => buildReport(checks, {
+    userAgent: navigator.userAgent, appVersion: APP_VERSION,
+    url: location.pathname, platform: platformInfo(), errors: pageErrors,
+  });
   const setCheck = (id: CheckId, state: CheckState) => {
     checks[id] = state;
     overlay?.setReport(report());
@@ -120,6 +135,8 @@ function start() {
     }, 1000);
   }
 
+  let lastPath = '';
+
   function mount() {
     overlay = mountOverlay(document, {
       onSeek,
@@ -142,6 +159,7 @@ function start() {
         setCheck('playback', { status: 'ok' });
       }
       syncActiveManifest();
+      if (location.pathname !== lastPath) { lastPath = location.pathname; overlay?.setReport(report()); }
       let timeMs = video ? video.currentTime * 1000 : 0;
       try { timeMs = getPlayer()?.currentTimeMs() ?? timeMs; } catch { /* fall back to <video> time */ }
       const missing = session.tracks.length > 0 && (!learnLang || !pickTrack(session.tracks, learnLang));

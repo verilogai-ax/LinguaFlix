@@ -20,11 +20,12 @@ export function checkLine(id: CheckId, state: CheckState): string {
 
 export function buildReport(
   checks: Record<CheckId, CheckState>,
-  env: { userAgent: string; appVersion: string },
+  env: { userAgent: string; appVersion: string; url?: string; platform?: string; errors?: string[] },
 ): string {
-  return [
-    `LinguaFlix 0단계 진단 (앱 ${env.appVersion})`,
-    ...CHECK_ORDER.map(id => checkLine(id, checks[id])),
-    `브라우저: ${env.userAgent}`,
-  ].join('\n');
+  const lines = [`LinguaFlix 0단계 진단 (앱 ${env.appVersion})`, ...CHECK_ORDER.map(id => checkLine(id, checks[id]))];
+  if (env.url !== undefined) lines.push(`주소: ${env.url}`);
+  if (env.platform !== undefined) lines.push(`플랫폼: ${env.platform}`);
+  if (env.errors !== undefined) lines.push(`페이지 오류: ${env.errors.length ? env.errors.join(' | ') : '없음'}`);
+  lines.push(`브라우저: ${env.userAgent}`);
+  return lines.join('\n');
 }

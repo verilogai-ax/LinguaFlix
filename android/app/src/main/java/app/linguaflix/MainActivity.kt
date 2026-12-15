@@ -14,10 +14,12 @@ import android.webkit.WebViewClient
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 
@@ -47,9 +49,16 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
             // Netflix sends mobile browsers to the app-install page, so present as desktop Chrome.
-            userAgentString = DESKTOP_USER_AGENT
+            userAgentString = DesktopIdentity.USER_AGENT
             useWideViewPort = true
             loadWithOverviewMode = true
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+            WebSettingsCompat.setUserAgentMetadata(webView.settings, DesktopIdentity.userAgentMetadata())
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            // Don't announce "this is app.linguaflix's WebView" on every request.
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
         }
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
@@ -76,8 +85,6 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(ClipboardBridge(), "LinguaFlixAndroid")
 
-        val script = assets.open("inject.js").bufferedReader().use { it.readText() }
-        WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(NETFLIX_ORIGIN))
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -85,7 +92,25 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        if (savedInstanceState == null) webView.loadUrl(START_URL) else webView.restoreState(savedInstanceState)
+        if (savedInstanceState != null) {
+            installInjectScript()
+            webView.restoreState(savedInstanceState)
+            return
+        }
+        // Phase-0 diagnosis: starting without our script tells whether a Netflix error comes from it.
+        AlertDialog.Builder(this)
+            .setTitle(R.string.start_title)
+            .setItems(arrayOf(getString(R.string.start_with_subtitles), getString(R.string.start_without_script))) { _, which ->
+                if (which == 0) installInjectScript()
+                webView.loadUrl(START_URL)
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun installInjectScript() {
+        val script = assets.open("inject.js").bufferedReader().use { it.readText() }
+        WebViewCompat.addDocumentStartJavaScript(webView, script, setOf(NETFLIX_ORIGIN))
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -116,8 +141,5 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val NETFLIX_ORIGIN = "https://www.netflix.com"
         private const val START_URL = "https://www.netflix.com/browse"
-        private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
     }
 }

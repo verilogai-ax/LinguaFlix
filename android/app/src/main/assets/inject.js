@@ -340,15 +340,16 @@
     return `${CHECK_NAMES[id]}: ${STATUS_NAMES[state.status]}${detail}`;
   }
   function buildReport(checks, env) {
-    return [
-      `LinguaFlix 0\uB2E8\uACC4 \uC9C4\uB2E8 (\uC571 ${env.appVersion})`,
-      ...CHECK_ORDER.map((id) => checkLine(id, checks[id])),
-      `\uBE0C\uB77C\uC6B0\uC800: ${env.userAgent}`
-    ].join("\n");
+    const lines = [`LinguaFlix 0\uB2E8\uACC4 \uC9C4\uB2E8 (\uC571 ${env.appVersion})`, ...CHECK_ORDER.map((id) => checkLine(id, checks[id]))];
+    if (env.url !== void 0) lines.push(`\uC8FC\uC18C: ${env.url}`);
+    if (env.platform !== void 0) lines.push(`\uD50C\uB7AB\uD3FC: ${env.platform}`);
+    if (env.errors !== void 0) lines.push(`\uD398\uC774\uC9C0 \uC624\uB958: ${env.errors.length ? env.errors.join(" | ") : "\uC5C6\uC74C"}`);
+    lines.push(`\uBE0C\uB77C\uC6B0\uC800: ${env.userAgent}`);
+    return lines.join("\n");
   }
 
   // src/main.ts
-  var APP_VERSION = "0.0.2";
+  var APP_VERSION = "0.0.3";
   var TICK_MS = 250;
   function start() {
     if (window.__linguaflixLoaded) return;
@@ -366,7 +367,24 @@
     let episode = 0;
     let activeId = null;
     const manifests = /* @__PURE__ */ new Map();
-    const report = () => buildReport(checks, { userAgent: navigator.userAgent, appVersion: APP_VERSION });
+    const pageErrors = [];
+    const recordError = (msg) => {
+      if (pageErrors.length < 5) pageErrors.push(msg.slice(0, 160));
+      overlay?.setReport(report());
+    };
+    window.addEventListener("error", (e) => recordError(e.message || String(e.error)));
+    window.addEventListener("unhandledrejection", (e) => recordError(`Promise: ${String(e.reason)}`));
+    const platformInfo = () => {
+      const uad = navigator.userAgentData;
+      return uad ? `${uad.platform} (mobile: ${uad.mobile})` : "\uC815\uBCF4 \uC5C6\uC74C";
+    };
+    const report = () => buildReport(checks, {
+      userAgent: navigator.userAgent,
+      appVersion: APP_VERSION,
+      url: location.pathname,
+      platform: platformInfo(),
+      errors: pageErrors
+    });
     const setCheck = (id, state) => {
       checks[id] = state;
       overlay?.setReport(report());
@@ -439,6 +457,7 @@
         setCheck("seek", ok ? { status: "ok", detail: `${Math.round(target / 1e3)}\uCD08\uB85C \uC774\uB3D9` } : { status: "fail", detail: `\uBAA9\uD45C ${target}ms, \uC2E4\uC81C ${now ?? "\uC5C6\uC74C"}ms` });
       }, 1e3);
     }
+    let lastPath = "";
     function mount() {
       overlay = mountOverlay(document, {
         onSeek,
@@ -460,6 +479,10 @@
           setCheck("playback", { status: "ok" });
         }
         syncActiveManifest();
+        if (location.pathname !== lastPath) {
+          lastPath = location.pathname;
+          overlay?.setReport(report());
+        }
         let timeMs = video ? video.currentTime * 1e3 : 0;
         try {
           timeMs = getPlayer()?.currentTimeMs() ?? timeMs;
