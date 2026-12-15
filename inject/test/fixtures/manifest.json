@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "result": {
+    "movieId": 80000001,
+    "timedtexttracks": [
+      { "language": "en", "languageDescription": "English", "isNoneTrack": false, "isForcedNarrative": false,
+        "ttDownloadables": {
+          "webvtt-lssdh-ios8": { "downloadUrls": { "1": "https://cdn.example/en.vtt" } },
+          "dfxp-ls-sdh": { "downloadUrls": { "1": "https://cdn.example/en.dfxp" } } } },
+      { "language": "en", "languageDescription": "English (Forced)", "isNoneTrack": false, "isForcedNarrative": true,
+        "ttDownloadables": { "webvtt-lssdh-ios8": { "downloadUrls": { "1": "https://cdn.example/en-forced.vtt" } } } },
+      { "language": "ja", "languageDescription": "日本語", "isNoneTrack": false, "isForcedNarrative": false,
+        "ttDownloadables": { "imsc1.1": { "downloadUrls": { "2": "https://cdn.example/ja.ttml" } } } },
+      { "language": "zh-Hans", "languageDescription": "中文(简体)", "isNoneTrack": false, "isForcedNarrative": false,
+        "ttDownloadables": { "simplesdh": { "urls": [ { "url": "https://cdn.example/zh.xml" } ] } } },
+      { "language": "ko", "languageDescription": "한국어", "isNoneTrack": false, "isForcedNarrative": false,
+        "ttDownloadables": { "webvtt-lssdh-ios8": { "downloadUrls": { "1": "https://cdn.example/ko.vtt" } } } },
+      { "language": null, "languageDescription": "Off", "isNoneTrack": true, "isForcedNarrative": false, "ttDownloadables": {} }
+    ]
+  }
+}
