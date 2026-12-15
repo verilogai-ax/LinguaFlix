@@ -84,7 +84,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
         })
         window.setLayout((resources.displayMetrics.widthPixels * 0.9).toInt().coerceAtMost(dp(640f)), (resources.displayMetrics.heightPixels * 0.85).toInt())
 
-        if (query.text.isNotBlank()) search(query.text.toString())
+        if (query.text.isNotBlank()) search(query.text.toString(), userStarted = false)
         else if (settings.apiKey == null) message.text = OpenSubtitlesApi.describeError(null, hasKey = false)
     }
 
@@ -99,12 +99,16 @@ class SubtitlePickerActivity : AppCompatActivity() {
 
     private fun busy(on: Boolean) { progress.visibility = if (on) View.VISIBLE else View.GONE }
 
-    private fun search(q: String) {
+    /** The words of the last search; remembered for this title once the user searched or picked from it. */
+    private var lastSearch: String? = null
+
+    private fun search(q: String, userStarted: Boolean = true) {
         val key = settings.apiKey
         results.removeAllViews()
         if (key == null) { message.text = OpenSubtitlesApi.describeError(null, hasKey = false); return }
         if (q.isBlank()) { message.text = "작품 이름을 넣어 주세요."; return }
-        store.saveQuery(title, q.trim())
+        lastSearch = q.trim()
+        if (userStarted) store.saveQuery(title, q.trim())
         message.text = "검색 중…"
         busy(true)
         scope.launch {
@@ -134,6 +138,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
         scope.launch {
             try {
                 val bytes = OpenSubtitlesClient(key).download(r.fileId)
+                lastSearch?.let { store.saveQuery(title, it) }
                 finishWith(r.fileName, bytes)
             } catch (e: OpenSubtitlesException) {
                 message.text = OpenSubtitlesApi.describeError(e.httpCode, hasKey = true)

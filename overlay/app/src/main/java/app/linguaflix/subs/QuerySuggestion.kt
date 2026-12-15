@@ -5,7 +5,8 @@ object QuerySuggestion {
     private val episode = Regex("""([Ss])(\d+)([Ee])(\d+)""")
 
     fun suggest(savedForTitle: String?, lastQuery: String?, netflixTitle: String?): String =
-        savedForTitle?.takeIf { it.isNotBlank() }
+        // Without a real title every show shares the "untitled" slot, so its saved query means nothing.
+        savedForTitle?.takeIf { it.isNotBlank() && !netflixTitle.isNullOrBlank() && netflixTitle != "untitled" }
             ?: lastQuery?.let(::nextEpisode)
             ?: netflixTitle?.takeIf { it.isNotBlank() && it != "untitled" }
             ?: ""

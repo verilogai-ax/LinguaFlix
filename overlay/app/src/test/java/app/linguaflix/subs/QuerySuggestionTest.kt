@@ -10,4 +10,5 @@ class QuerySuggestionTest {
     @Test fun bumpKeepsDigits() { assertEquals("Squid Game S01E10", QuerySuggestion.nextEpisode("Squid Game S01E09")); assertEquals("x s2e10", QuerySuggestion.nextEpisode("x s2e9")); assertNull(QuerySuggestion.nextEpisode("Squid Game")) }
     @Test fun noEpisodeFallsBackToTitle() = assertEquals("오징어 게임", QuerySuggestion.suggest(null, "Squid Game", "오징어 게임"))
     @Test fun untitledGivesBlank() { assertEquals("", QuerySuggestion.suggest(null, null, "untitled")); assertEquals("", QuerySuggestion.suggest(null, null, null)) }
+    @Test fun untitledIgnoresSharedSavedQuery() = assertEquals("X S01E04", QuerySuggestion.suggest("Squid Game S01E03", "X S01E03", "untitled"))
 }

@@ -97,4 +97,8 @@ class RepeatControllerTest {
         assertEquals(RepeatMode.Replay(6000, 9500, null, 0), r.mode)
         val s = ctl(); s.tapRepeat(3200, 3, 4000); s.nudge(Edge.A, -500); assertEquals(RepeatMode.Sentence(1, 3, 0), s.mode)
     }
+    @Test fun tapRepeatLongAfterLastLineReplays() {
+        val r = ctl(); r.tapRepeat(10000, 3, 4000); assertEquals(RepeatMode.Replay(6000, 10000, 3, 0), r.mode)
+        val s = ctl(); s.tapRepeat(5000, 3, 4000); assertEquals(RepeatMode.Sentence(1, 3, 0), s.mode)
+    }
 }

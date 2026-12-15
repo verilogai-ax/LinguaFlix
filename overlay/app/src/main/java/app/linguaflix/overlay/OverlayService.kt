@@ -71,6 +71,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var syncPanel: SyncPanel? = null
     private var controlsShown = false
     private var trackLang = "en"
+    private var translatorPreparing = false
 
     // Korean translation (ML Kit, on the phone)
     private var mlKit: MlKitTranslator? = null
@@ -98,6 +99,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         wm = getSystemService(WindowManager::class.java)
         session = NetflixSession(this)
         settings = Settings(this)
+        trackLang = settings.learnLang
         store = TitleStore(this)
         addWindows()
         handler.post(tick)
@@ -113,7 +115,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
     override fun onDestroy() {
         running = false
-        mlKit?.close()
+        val engine = mlKit
+        mlKit = null
+        engine?.close()
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
         if (::band.isInitialized) runCatching { wm.removeView(band) }
@@ -183,6 +187,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         dock.setTranslate(settings.translateOn, busy = false)
         dockParams = overlayParams(touchable = true).apply { gravity = Gravity.BOTTOM or Gravity.END; x = dp(16f) }
         dock.more.setOnTouchListener(HandleTouch())
+        dock.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol) relayout() }
 
         runCatching {
             wm.addView(status, statusParams)
@@ -202,7 +207,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val s = screen()
         val b = BandLayout.compute(s.width(), s.height(), dp(MIN_BAND_DP), userOffset)
         val below = s.height() - (b.top + b.height)
-        band.subtitle.maxWidth = (s.width() * 0.9).toInt()
+        // Keep the centred line clear of the dock on the right (and symmetric on the left).
+        val dockW = if (::dock.isInitialized && dock.width > 0) dock.width else dp(260f)
+        band.subtitle.maxWidth = maxOf(dp(200f), s.width() - 2 * (dockW + dp(16f) + dp(8f)))
         val textBlock = band.subtitle.height + band.paddingTop + band.paddingBottom
         val y = below + maxOf(0, (b.height - textBlock) / 2)
         val dockY = below + maxOf(0, (b.height - dp(DOCK_DP)) / 2)
@@ -325,7 +332,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val lt = lines ?: return line
         if (!translatorReady) return line
         lt.cached(line)?.let { return it }
-        if (inFlight.add(line)) {
+        if (lt.canTry(line) && inFlight.add(line)) {
             scope.launch {
                 runCatching { lt.translate(line) }
                 inFlight.remove(line)
@@ -342,6 +349,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         lines = LineTranslator({ engine.translate(it) })
         translatorLang = lang
         translatorReady = false
+        translatorPreparing = true
         inFlight.clear()
         dock.setTranslate(on = true, busy = true)
         // Only mention the download when it actually takes a while (first time).
@@ -351,10 +359,18 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
             try {
                 engine.prepare()
                 handler.removeCallbacks(slowNote)
-                if (mlKit === engine) { translatorReady = true; dock.setTranslate(on = settings.translateOn, busy = false) }
+                if (mlKit === engine) {
+                    translatorReady = true; translatorPreparing = false
+                    dock.setTranslate(on = settings.translateOn, busy = false)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                handler.removeCallbacks(slowNote)
+                throw e
             } catch (e: Exception) {
                 handler.removeCallbacks(slowNote)
                 if (mlKit !== engine) return@launch
+                translatorPreparing = false
+                if (!settings.translateOn) { translatorLang = null; return@launch }
                 settings.translateOn = false
                 translatorLang = null
                 dock.setTranslate(on = false, busy = false)
@@ -393,8 +409,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val on = !settings.translateOn
         settings.translateOn = on
         if (on) {
-            if (translatorLang != trackLang || !translatorReady) prepareTranslator()
-            dock.setTranslate(on = true, busy = !translatorReady)
+            // Prepare now only if a subtitle is loaded (right language); otherwise on the first line shown.
+            if (track != null && (translatorLang != trackLang || (!translatorReady && !translatorPreparing))) prepareTranslator()
+            dock.setTranslate(on = true, busy = translatorPreparing)
         } else {
             dock.setTranslate(on = false, busy = false)
         }
@@ -466,6 +483,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         touched()
         if (target == null || !snapshot.found) return
         val pos = position()
+        if (repeat.mode is RepeatMode.Replay) repeat.clear()
         if (repeat.mode is RepeatMode.Sentence) {
             // Repeat follows the user to the new sentence.
             repeat.clear()

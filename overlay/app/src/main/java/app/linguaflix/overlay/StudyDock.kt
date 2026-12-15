@@ -83,7 +83,11 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         handler.postDelayed(hideNudge, NUDGE_MS)
     }
 
+    private var shownMode: RepeatMode? = null
+
     fun setRepeat(mode: RepeatMode) {
+        if (mode == shownMode) return
+        shownMode = mode
         val count = when (mode) {
             is RepeatMode.Sentence -> "${mode.played}/${mode.total ?: "∞"}"
             is RepeatMode.Replay -> "${mode.played}/${mode.total ?: "∞"}"

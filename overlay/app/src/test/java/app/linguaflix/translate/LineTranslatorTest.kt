@@ -2,6 +2,8 @@ package app.linguaflix.translate
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -23,5 +25,12 @@ class LineTranslatorTest {
         val t = LineTranslator({ it.uppercase() }, capacity = 2)
         t.translate("a"); t.translate("b"); t.translate("c")
         assertNull(t.cached("a")); assertEquals("C", t.cached("c"))
+    }
+    @Test fun failedLineWaitsBeforeRetry() = runBlocking {
+        var now = 0L
+        val t = LineTranslator({ throw IllegalStateException("x") }, now = { now }, retryAfterMs = 15000)
+        assertTrue(t.canTry("a")); runCatching { t.translate("a") }
+        now = 5000; assertFalse(t.canTry("a")); assertTrue(t.canTry("b"))
+        now = 16000; assertTrue(t.canTry("a"))
     }
 }

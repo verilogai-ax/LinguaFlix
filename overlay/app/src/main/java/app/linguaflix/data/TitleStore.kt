@@ -44,7 +44,9 @@ class TitleStore(context: Context) {
 
     /** Search words the user typed for this title; also kept as the latest search. */
     fun saveQuery(title: String, query: String) {
-        prefs.edit().putString("${titleKey(title)}.query", query).putString(LAST_QUERY, query).apply()
+        val edit = prefs.edit().putString(LAST_QUERY, query)
+        if (titleKey(title) != "untitled") edit.putString("${titleKey(title)}.query", query)
+        edit.apply()
     }
 
     fun loadQuery(title: String): String? = prefs.getString("${titleKey(title)}.query", null)

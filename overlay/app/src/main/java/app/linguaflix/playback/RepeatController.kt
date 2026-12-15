@@ -49,7 +49,8 @@ class RepeatController(
         if (mode is RepeatMode.Sentence || mode is RepeatMode.Replay) { clear(); return }
         val track = trackProvider()
         val i = track?.lastStartedIndex(posMs) ?: -1
-        if (i >= 0) { clear(); mode = RepeatMode.Sentence(i, total, 0); return }
+        // Long after a line ended (no dialogue, or past the file's end) the sentence is gone: replay instead.
+        if (i >= 0 && posMs <= track!!.endMs(i) + jumpMs) { clear(); mode = RepeatMode.Sentence(i, total, 0); return }
         if (posMs < MIN_AB_MS) return
         clear()
         mode = RepeatMode.Replay(maxOf(0, posMs - replayMs), posMs, total, 0)
