@@ -10,8 +10,8 @@ android {
         applicationId = "app.linguaflix.study"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1-spike"
+        versionCode = 3
+        versionName = "0.1.2-spike"
     }
     signingConfigs {
         // Committed personal debug key so updates install over each other across sessions.

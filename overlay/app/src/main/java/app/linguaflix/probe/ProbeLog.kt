@@ -32,19 +32,20 @@ object ProbeLog {
 
     /** The view whose text changed into the most different values is the likely subtitle view. */
     @Synchronized fun report(): String = buildString {
-        appendLine("LinguaFlix 자막 읽기 시험 (spike-a11y)")
+        appendLine("LinguaFlix 자막 읽기 시험 2 (spike-a11y, 넷플릭스 화면만)")
         appendLine("접근성 연결: ${if (connected) "예" else "아니오"} · 이벤트 ${events}개 ${eventTypes}")
         val ranked = distinct.entries.sortedByDescending { it.value.size }
         appendLine("글자가 바뀐 화면 요소 (많이 바뀐 순):")
-        ranked.take(8).forEach { (k, v) ->
-            appendLine("- $k: ${v.size}가지 · 위치 ${bounds[k]} · 예: ${v.toList().takeLast(3).joinToString(" | ").take(160)}")
+        ranked.take(10).forEach { (k, v) ->
+            appendLine("- $k: ${v.size}가지 · 위치 ${bounds[k]} · 예: ${v.toList().takeLast(5).joinToString(" | ").take(220)}")
         }
         if (ranked.isEmpty()) appendLine("- 없음")
         appendLine("글자 없는 화면 요소: ${silentViews.entries.sortedByDescending { it.value }.take(12).joinToString { it.key }}")
-        val best = ranked.firstOrNull()?.key
-        if (best != null) {
+        // Time-like boxes (08:43) change often too; skip them when picking candidates.
+        val clock = Regex("""^[\d:]+$""")
+        ranked.filter { (_, v) -> v.none { clock.matches(it) } }.take(2).forEach { (best, _) ->
             appendLine("후보 '$best'의 최근 변화 (재생 위치 · 글자):")
-            changes.filter { it.key == best }.takeLast(25).forEach {
+            changes.filter { it.key == best }.takeLast(20).forEach {
                 appendLine("  ${if (it.posMs >= 0) PlaybackMath.format(it.posMs) + "." + (it.posMs % 1000 / 100) else "?"}  ${it.text.ifEmpty { "(사라짐)" }.take(80)}")
             }
         }
