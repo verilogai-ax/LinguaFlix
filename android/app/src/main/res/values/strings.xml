@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">LinguaFlix</string>
+    <string name="webview_unsupported">이 기기의 WebView는 지원되지 않아요 — Play 스토어에서 Android System WebView를 업데이트하세요</string>
+    <string name="copied">진단 결과를 복사했어요</string>
+</resources>
