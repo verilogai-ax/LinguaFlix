@@ -7,6 +7,9 @@
 - 현재 버전: **0.3.4**
 - 넷플릭스 앱을 바꾸지 않아요. 넷플릭스 위에 투명한 학습 창을 얹는 방식이에요.
 
+### 📥 [최신 APK 내려받기 (v0.3.4)](https://github.com/verilogai-ax/LinguaFlix/releases/latest)
+모든 버전: [Releases](https://github.com/verilogai-ax/LinguaFlix/releases)
+
 ---
 
 ## 주요 기능
@@ -44,7 +47,7 @@
 
 ## 설치
 
-1. APK 파일을 폰에 받아 설치해요. ("출처를 알 수 없는 앱" 허용이 필요할 수 있어요. Play 프로텍트 경고가 뜨면 "무시하고 설치")
+1. [Releases](https://github.com/verilogai-ax/LinguaFlix/releases/latest)에서 APK 파일을 폰에 받아 설치해요. ("출처를 알 수 없는 앱" 허용이 필요할 수 있어요. Play 프로텍트 경고가 뜨면 "무시하고 설치")
 2. LinguaFlix를 열고 권한을 허용해요.
 
 | 권한 | 왜 필요한가 | 필수 |
