@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notifState: TextView
     private lateinit var overlayState: TextView
     private lateinit var keyState: TextView
+    private lateinit var usageState: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,7 +66,18 @@ class MainActivity : AppCompatActivity() {
             }, spaced())
         })
 
-        // ③ OpenSubtitles key
+        // ③ usage access: hide the study window while Netflix is not on screen
+        usageState = Ui.title(this, "")
+        add(Ui.card(this).apply {
+            addView(Ui.title(this@MainActivity, "③ 사용 정보 접근 (선택)"))
+            addView(Ui.note(this@MainActivity, "넷플릭스가 화면에서 내려가면 학습 창을 숨기고, 다시 보이면 나타나게 해요. 목록에서 LinguaFlix를 찾아 허용하세요. 허용하지 않으면 학습 창이 계속 보여요."))
+            addView(usageState)
+            addView(Ui.button(this@MainActivity, "사용 정보 접근 설정 열기") {
+                runCatching { startActivity(Intent(AndroidSettings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            }, spaced())
+        })
+
+        // ④ OpenSubtitles key
         keyState = Ui.title(this, "")
         val keyInput = EditText(this).apply {
             hint = "API 키 붙여넣기"
@@ -73,7 +85,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Glass.TEXT); setHintTextColor(Glass.MUTED)
         }
         add(Ui.card(this).apply {
-            addView(Ui.title(this@MainActivity, "③ 자막 자동 검색 (OpenSubtitles)"))
+            addView(Ui.title(this@MainActivity, "④ 자막 자동 검색 (OpenSubtitles)"))
             addView(Ui.note(this@MainActivity, "opensubtitles.com 무료 가입 → 프로필의 API consumers → 새로 만들기 → 키 복사. 키는 이 폰에만 저장돼요. 없으면 자막 파일을 직접 고르면 돼요."))
             addView(keyState)
             addView(keyInput, spaced())
@@ -85,9 +97,12 @@ class MainActivity : AppCompatActivity() {
             }, spaced())
         })
 
-        // ④–⑦ study settings
+        // study settings
         add(Ui.card(this).apply {
             addView(Ui.title(this@MainActivity, "학습 설정"))
+            val styles = Settings.REPEAT_STYLES.keys.toList()
+            addView(Ui.note(this@MainActivity, "반복 방식 — 문장 단위: [반복]을 누르면 방금 끝난 문장(자막 파일 없으면 방금 N초) · 누르고 있기: 누른 순간부터 뗀 순간까지"))
+            addView(Ui.choices(this@MainActivity, Settings.REPEAT_STYLES.values.toList(), styles.indexOf(settings.repeatStyle).coerceAtLeast(0)) { settings.repeatStyle = styles[it] })
             val langs = Settings.LANGS.keys.toList()
             addView(Ui.note(this@MainActivity, "학습 언어"))
             addView(Ui.choices(this@MainActivity, Settings.LANGS.values.toList(), langs.indexOf(settings.learnLang).coerceAtLeast(0)) { settings.learnLang = langs[it] })
@@ -103,12 +118,20 @@ class MainActivity : AppCompatActivity() {
                 isChecked = settings.abSnap
                 setOnCheckedChangeListener { _, on -> settings.abSnap = on }
             }, spaced())
+            addView(Switch(this@MainActivity).apply {
+                text = "LinguaFlix 자막 화면에 보이기"
+                setTextColor(Glass.TEXT)
+                isChecked = settings.showSubtitle
+                setOnCheckedChangeListener { _, on -> settings.showSubtitle = on }
+            }, spaced())
         })
 
         add(Ui.button(this, "학습 시작", primary = true) { start() })
         add(Ui.button(this, "학습 창 끄기") {
             if (OverlayService.running) startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_STOP))
         })
+
+        add(Ui.button(this, "반복 기록 복사 (문제 알려 줄 때)") { copyLog() })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(column) })
 
@@ -133,7 +156,21 @@ class MainActivity : AppCompatActivity() {
         }
         mark(notifState, hasNotificationAccess(), "허용됨", "필요해요")
         mark(overlayState, hasOverlay(), "허용됨", "필요해요")
+        mark(usageState, hasUsageAccess(), "허용됨", "허용 안 함 (학습 창이 항상 보여요)")
         mark(keyState, settings.apiKey != null, "키 저장됨", "키 없음 (자막 파일 직접 선택)")
+    }
+
+    private fun hasUsageAccess(): Boolean {
+        val ops = getSystemService(android.app.AppOpsManager::class.java)
+        return ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun copyLog() {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val log = OverlayService.log.text().ifBlank { "(기록 없음)" }
+        val clip = android.content.ClipData.newPlainText("LinguaFlix 반복 기록", "LinguaFlix $version\n$log")
+        getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(clip)
+        Toast.makeText(this, "반복 기록을 복사했어요 · 채팅에 붙여 넣어 주세요", Toast.LENGTH_SHORT).show()
     }
 
     private fun openNotificationAccess() {

@@ -63,24 +63,31 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         addView(controls, LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(56f)).apply { topMargin = context.dp(14f) })
 
         controls.addView(iconButton(R.drawable.ic_prev_sentence, "이전 문장") { actions.previousSentence() })
-        backLabel = labeledButton(R.drawable.ic_back, "5", "뒤로") { actions.back() }
+        backLabel = labeledButton(R.drawable.ic_back_5, "", "뒤로") { actions.back() }
         controls.addView(backLabel)
-        repeatButton = labeledButton(R.drawable.ic_repeat, "", "한 문장 반복") { actions.toggleRepeat() }
+        repeatButton = labeledButton(R.drawable.ic_repeat_one, "", "한 문장 반복") { actions.toggleRepeat() }
         controls.addView(repeatButton)
         abButton = textButton("A–B", "구간 반복") { actions.tapAb() }
         controls.addView(abButton)
-        forwardLabel = labeledButton(R.drawable.ic_forward, "5", "앞으로") { actions.forward() }
+        forwardLabel = labeledButton(R.drawable.ic_forward_5, "", "앞으로") { actions.forward() }
         controls.addView(forwardLabel)
         controls.addView(iconButton(R.drawable.ic_next_sentence, "다음 문장") { actions.nextSentence() })
         controls.addView(View(context).apply { setBackgroundColor(Color.argb(46, 255, 255, 255)) },
             LayoutParams(context.dp(1f), context.dp(24f)).apply { marginStart = context.dp(4f); marginEnd = context.dp(4f) })
         controls.addView(iconButton(R.drawable.ic_tune, "싱크·자막 설정") { actions.openSync() })
-        controls.addView(textButton("✕", "학습 창 끄기") { actions.closeOverlay() }.apply { textSize = 18f })
+        controls.addView(iconButton(R.drawable.ic_close, "학습 창 끄기") { actions.closeOverlay() })
     }
 
+    /** 5s and 10s have their own icons; other steps show the plain arrow with the number. */
     fun setSeekStep(ms: Long) {
-        val s = (ms / 1000).toString()
-        backLabel.text = s; forwardLabel.text = s
+        val (back, fwd, label) = when (ms) {
+            5000L -> Triple(R.drawable.ic_back_5, R.drawable.ic_forward_5, "")
+            10000L -> Triple(R.drawable.ic_back_10, R.drawable.ic_forward_10, "")
+            else -> Triple(R.drawable.ic_back_any, R.drawable.ic_forward_any, (ms / 1000).toString())
+        }
+        backLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(back, 0, 0, 0)
+        forwardLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(fwd, 0, 0, 0)
+        backLabel.text = label; forwardLabel.text = label
     }
 
     private var shownMode: RepeatMode? = null

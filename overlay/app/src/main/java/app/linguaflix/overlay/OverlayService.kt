@@ -29,6 +29,12 @@ import app.linguaflix.playback.PlaybackMath
 import app.linguaflix.playback.RepeatController
 import app.linguaflix.playback.Edge
 import app.linguaflix.playback.RepeatMode
+import app.linguaflix.playback.RepeatLog
+import app.linguaflix.netflix.ForegroundTracker
+import app.linguaflix.netflix.NETFLIX_PACKAGE
+import android.app.AppOpsManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import app.linguaflix.translate.LineTranslator
 import app.linguaflix.translate.MlKitTranslator
 import app.linguaflix.subtitle.CueTrack
@@ -63,7 +69,15 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var pickerOpenUntil = 0L
 
     private var track: CueTrack? = null
-    private val repeat = RepeatController({ track })
+    private val repeat = RepeatController({ track }, log = log)
+    private var holdStartPos: Long? = null
+    private var shownStyle: String? = null
+
+    // Netflix on screen? (usage events; without that permission we always show)
+    private val foreground = ForegroundTracker(NETFLIX_PACKAGE)
+    private var usageQueriedTo = 0L
+    private var lastUsagePoll = 0L
+    private var hiddenForApp = false
     private var title: String? = null
     private var loadJob: Job? = null
     private var snapshot = SessionSnapshot(found = false)
@@ -284,6 +298,19 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private fun onTick() {
         val s = session.snapshot()
         snapshot = s
+        if (!netflixOnScreen()) {
+            // Netflix went to the background: hide everything; repeat keeps its state for when it comes back.
+            if (!hiddenForApp) {
+                hiddenForApp = true
+                if (controlsShown) setControlsVisible(false)
+                if (syncPanel != null) closeSync()
+                band.visibility = View.GONE; dock.visibility = View.GONE; status.visibility = View.GONE
+                updateTouchability()
+            }
+            if (s.found) { repeat.onTick(s.positionMs, previousPos ?: s.positionMs)?.let { session.seekTo(it) }; previousPos = s.positionMs }
+            return
+        }
+        hiddenForApp = false
         if (!s.found) {
             // Out of Netflix: get out of the way of whatever app is in front.
             previousPos = null
@@ -302,6 +329,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         band.visibility = if (pickerUp) View.INVISIBLE else View.VISIBLE
         dock.visibility = if (pickerUp) View.GONE else View.VISIBLE
         if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep) }
+        if (settings.repeatStyle != shownStyle) { shownStyle = settings.repeatStyle; dock.setHoldStyle(shownStyle == "hold") }
         val t = s.title ?: UNTITLED
         if (t != title) loadTitle(t)
 
@@ -312,7 +340,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val tr = track
         when {
             // No LinguaFlix subtitle: show nothing (Netflix's own subtitle is used). Pick one via ⋯ → ⚙.
-            tr == null -> showSubtitle("")
+            tr == null || !settings.showSubtitle -> showSubtitle("")
             else -> {
                 val i = tr.indexAt(pos)
                 showSubtitle(if (i >= 0) translated(tr.cue(i).text) else "")
@@ -320,8 +348,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         }
         band.setRepeat(repeat.mode)
         dock.setRepeat(repeat.mode)
+        dock.setRange(rangeText())
         // [한] translates LinguaFlix's own subtitle only (Netflix's text can't be read), so hide it without one.
-        dock.setTranslateVisible(track != null)
+        dock.setTranslateVisible(track != null && settings.showSubtitle)
         updateTouchability()
         renderStatus()
     }
@@ -392,9 +421,85 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     // ---- dock ----
 
     override fun dockRepeat() {
-        repeat.tapRepeat(position(), settings.repeatTotal, settings.replayMs)
-        if (repeat.mode is RepeatMode.Replay) dock.showNudge()
-        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode)
+        if (!snapshot.found) return
+        val pos = freshPosition()
+        repeat.tapRepeat(pos, settings.repeatTotal, settings.replayMs)?.let { session.seekTo(it) }
+        if (repeat.mode is RepeatMode.Replay) {
+            dock.showNudge()
+            if (track == null && !settings.replayHintShown) {
+                settings.replayHintShown = true
+                toast("자막 파일이 있으면 방금 끝난 문장을 정확히 반복해요 (⋯ → ⚙ → 자막 바꾸기)")
+            }
+        }
+        refreshRepeatViews()
+    }
+
+    override fun dockHoldStart() {
+        holdStartPos = if (snapshot.found) freshPosition() else null
+    }
+
+    override fun dockHoldEnd(heldMs: Long) {
+        val press = holdStartPos
+        holdStartPos = null
+        if (press == null || !snapshot.found) { refreshRepeatViews(); return }
+        if (heldMs < HOLD_MIN_MS) {
+            if (repeat.mode != RepeatMode.Off) { repeat.release(press, "버튼") }
+            else toast("누르고 있다가 문장이 끝나면 떼세요")
+            refreshRepeatViews(); return
+        }
+        repeat.holdRepeat(press, freshPosition(), settings.repeatTotal)?.let { session.seekTo(it); dock.showNudge() }
+        refreshRepeatViews()
+    }
+
+    private fun refreshRepeatViews() {
+        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode); dock.setRange(rangeText())
+    }
+
+    /** "12:03.4 → 12:07.4 · 2/5" for what is being repeated, null when nothing is. */
+    private fun rangeText(): String? {
+        fun t(ms: Long) = PlaybackMath.formatTenths(ms)
+        fun n(played: Int, total: Int?) = "$played/${total ?: "∞"}"
+        return when (val m = repeat.mode) {
+            is RepeatMode.Sentence -> track?.takeIf { m.index < it.size }?.let { "${t(it.startMs(m.index))} → ${t(it.endMs(m.index))} · ${n(m.played, m.total)}" }
+            is RepeatMode.Replay -> "${t(m.aMs)} → ${t(m.bMs)} · ${n(m.played, m.total)}"
+            is RepeatMode.Ab -> "A–B ${t(m.aMs)} → ${t(m.bMs)}"
+            is RepeatMode.AbPending -> "A ${t(m.aMs)} → …"
+            else -> null
+        }
+    }
+
+    private fun freshPosition(): Long {
+        val s = session.snapshot()
+        if (s.found) snapshot = s
+        return snapshot.positionMs
+    }
+
+    // ---- Netflix on screen ----
+
+    private fun hasUsageAccess(): Boolean {
+        val ops = getSystemService(AppOpsManager::class.java)
+        return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
+    }
+
+    /** True unless usage events say Netflix left the screen (no permission or no event yet → true). */
+    private fun netflixOnScreen(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastUsagePoll >= USAGE_POLL_MS) {
+            lastUsagePoll = now
+            if (!hasUsageAccess()) return true
+            val usm = getSystemService(UsageStatsManager::class.java)
+            val from = if (usageQueriedTo == 0L) now - USAGE_LOOKBACK_MS else usageQueriedTo
+            runCatching {
+                val events = usm.queryEvents(from, now)
+                val e = UsageEvents.Event()
+                while (events.hasNextEvent()) {
+                    events.getNextEvent(e)
+                    foreground.feed(e.packageName, e.eventType, e.timeStamp)
+                }
+            }
+            usageQueriedTo = now
+        }
+        return foreground.visible(now) != false
     }
 
     override fun dockAb() {
@@ -568,6 +673,11 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     }
 
     companion object {
+        /** Repeat decisions, for "반복 기록 복사" on the start screen. */
+        val log = RepeatLog()
+        private const val HOLD_MIN_MS = 300L
+        private const val USAGE_POLL_MS = 500L
+        private const val USAGE_LOOKBACK_MS = 6 * 60 * 60 * 1000L
         const val ACTION_RELOAD_SUBTITLE = "app.linguaflix.action.RELOAD_SUBTITLE"
         const val ACTION_STOP = "app.linguaflix.action.STOP"
         const val EXTRA_TITLE = "title"

@@ -33,6 +33,21 @@ class Settings(context: Context) {
         get() = prefs.getString("learn_lang", "en") ?: "en"
         set(v) = prefs.edit().putString("learn_lang", v).apply()
 
+    /** "sentence" = 탭하면 문장(자막 파일)/방금 N초, "hold" = 누르고 있는 동안이 반복 구간. */
+    var repeatStyle: String
+        get() = prefs.getString("repeat_style", "sentence") ?: "sentence"
+        set(v) = prefs.edit().putString("repeat_style", v).apply()
+
+    /** Show LinguaFlix's own subtitle line on screen (off = Netflix's subtitle only; repeat still uses the file). */
+    var showSubtitle: Boolean
+        get() = prefs.getBoolean("show_subtitle", true)
+        set(v) = prefs.edit().putBoolean("show_subtitle", v).apply()
+
+    /** The "자막 파일이 있으면 …" hint is shown once. */
+    var replayHintShown: Boolean
+        get() = prefs.getBoolean("replay_hint_shown", false)
+        set(v) = prefs.edit().putBoolean("replay_hint_shown", v).apply()
+
     var apiKey: String?
         get() = prefs.getString("os_api_key", null)?.takeIf { it.isNotBlank() }
         set(v) = prefs.edit().putString("os_api_key", v?.trim()).apply()
@@ -41,6 +56,7 @@ class Settings(context: Context) {
         val REPLAY_LENGTHS = listOf(3000L, 4000L, 6000L)
         val SEEK_STEPS = listOf(3000L, 5000L, 10000L)
         val REPEAT_TOTALS = listOf(1, 3, 5, null)
+        val REPEAT_STYLES = linkedMapOf("sentence" to "문장 단위", "hold" to "누르고 있기")
         val LANGS = linkedMapOf("en" to "영어", "ja" to "일본어", "zh" to "중국어")
     }
 }

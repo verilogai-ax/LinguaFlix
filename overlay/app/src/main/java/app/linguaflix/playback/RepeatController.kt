@@ -36,7 +36,7 @@ class RepeatController(
 
     fun clear() { mode = RepeatMode.Off; lastTarget = null; waitTicks = 0 }
 
-    private fun release(posMs: Long, reason: String) {
+    fun release(posMs: Long, reason: String) {
         if (mode != RepeatMode.Off) log?.add(posMs, "해제: $reason")
         clear()
     }
