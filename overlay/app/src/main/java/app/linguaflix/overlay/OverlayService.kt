@@ -30,7 +30,6 @@ import app.linguaflix.playback.RepeatController
 import app.linguaflix.playback.Edge
 import app.linguaflix.playback.RepeatMode
 import app.linguaflix.playback.RepeatLog
-import app.linguaflix.notes.StudyNote
 import app.linguaflix.notes.StudyNoteFile
 import app.linguaflix.notes.StudyNotes
 import app.linguaflix.netflix.ForegroundTracker
@@ -75,6 +74,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private val repeat = RepeatController({ track }, log = log)
     private var holdStartPos: Long? = null
     private var stoppedOnPress = false
+    private var destroying = false
     private lateinit var notes: StudyNoteFile
     private var shownStyle: String? = null
 
@@ -84,6 +84,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var lastUsagePoll = 0L
     private var hiddenForApp = false
     private var title: String? = null
+    /** The title last loaded (kept when [title] is reset to reload the subtitle). */
+    private var loadedTitle: String? = null
     private var loadJob: Job? = null
     private var snapshot = SessionSnapshot(found = false)
     private var previousPos: Long? = null
@@ -136,6 +138,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
     override fun onDestroy() {
         running = false
+        if (::notes.isInitialized) { destroying = true; repeat.release(snapshot.positionMs, "학습 창 끔") }
         val engine = mlKit
         mlKit = null
         engine?.close()
@@ -338,7 +341,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep) }
         if (settings.repeatStyle != shownStyle) { shownStyle = settings.repeatStyle; dock.setHoldStyle(shownStyle == "hold") }
         val t = s.title ?: UNTITLED
-        if (t != title) loadTitle(t)
+        if (t != title) loadTitle(t, if (title == null && t == loadedTitle) "자막 다시 불러옴" else "작품 바뀜")
 
         val pos = s.positionMs
         repeat.onTick(pos, previousPos ?: pos)?.let { session.seekTo(it) }
@@ -461,7 +464,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
             if (!stoppedOnPress) toast("누르고 있다가 문장이 끝나면 떼세요")
             refreshRepeatViews(); return
         }
-        repeat.holdRepeat(press, freshPosition(), settings.repeatTotal)?.let { session.seekTo(it); dock.showNudge() }
+        val target = repeat.holdRepeat(press, freshPosition(), settings.repeatTotal)
+        if (target != null) { session.seekTo(target); dock.showNudge() }
+        else toast("구간을 잡지 못했어요 · 재생 중에 다시 눌러 주세요")
         refreshRepeatViews()
     }
 
@@ -493,23 +498,13 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     /** Every finished loop adds its repeats to the sentence; 5+ in total go into the Word export. */
     private fun collect(m: RepeatMode) {
         val workTitle = title ?: snapshot.title ?: UNTITLED
-        val note = when (m) {
-            is RepeatMode.Sentence -> {
-                val tr = track ?: return
-                if (m.index >= tr.size) return
-                val text = tr.cue(m.index).text
-                // Key on the file's own cue times (not shifted by the sync offset), so nudging sync keeps one total.
-                val cue = tr.cue(m.index)
-                StudyNote(workTitle, cue.startMs, cue.endMs, text, lines?.cached(text), m.played, System.currentTimeMillis())
-            }
-            is RepeatMode.Replay -> StudyNote(workTitle, m.aMs, m.bMs, "", null, m.played, System.currentTimeMillis())
-            else -> return
-        }
+        val note = StudyNotes.fromLoop(m, track, workTitle, { lines?.cached(it) }, System.currentTimeMillis()) ?: return
+        if (destroying) { runCatching { notes.add(note) }; return }  // closing: small file, write now
         scope.launch {
             val total = withContext(Dispatchers.IO) { runCatching { notes.add(note) }.getOrNull() } ?: return@launch
             // Tell once, when the sentence first reaches the export threshold.
             if (total >= StudyNotes.EXPORT_MIN_REPEATS && total - note.repeats < StudyNotes.EXPORT_MIN_REPEATS) {
-                android.widget.Toast.makeText(this@OverlayService, "✓ ${StudyNotes.EXPORT_MIN_REPEATS}번 반복한 문장으로 모았어요 (⋯ → 문서 버튼으로 Word 내보내기)", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@OverlayService, "✓ ${StudyNotes.EXPORT_MIN_REPEATS}번 반복한 문장으로 모았어요 (⋯ → 종이 모양 아이콘으로 Word 내보내기)", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -537,8 +532,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
                     events.getNextEvent(e)
                     foreground.feed(e.packageName, e.className, e.eventType, e.timeStamp)
                 }
+                usageQueriedTo = now  // only after a successful query, so a failure doesn't skip events
             }
-            usageQueriedTo = now
         }
         return foreground.visible(now) != false
     }
@@ -606,9 +601,10 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
     // ---- subtitles ----
 
-    private fun loadTitle(newTitle: String) {
-        // Count a loop that was running in the previous work (collected under its title) before switching.
-        repeat.release(previousPos ?: snapshot.positionMs, "작품 바뀜")
+    private fun loadTitle(newTitle: String, reason: String) {
+        // Count a loop that was running (collected under the old title and cue) before switching.
+        repeat.release(previousPos ?: snapshot.positionMs, reason)
+        loadedTitle = newTitle
         repeat.clear()
         title = newTitle
         track = null

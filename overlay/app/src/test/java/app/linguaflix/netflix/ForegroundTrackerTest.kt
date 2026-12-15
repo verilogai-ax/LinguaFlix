@@ -33,8 +33,9 @@ class ForegroundTrackerTest {
         assertEquals(true, t.visible(7000))
     }
 
-    @Test fun stoppedNetflixHides() {
-        val t = t(); t.feed(nf, "Main", ForegroundTracker.RESUMED, 1000); t.feed(nf, "Main", ForegroundTracker.STOPPED, 2000)
+    @Test fun pausedThenStoppedNetflixHides() {
+        val t = t(); t.feed(nf, "Main", ForegroundTracker.RESUMED, 1000)
+        t.feed(nf, "Main", ForegroundTracker.PAUSED, 1900); t.feed(nf, "Main", ForegroundTracker.STOPPED, 2000)
         assertEquals(false, t.visible(3000))
     }
 
@@ -61,5 +62,22 @@ class ForegroundTrackerTest {
         assertEquals(true, t.visible(9000))
         t.feed(nf, "Player", ForegroundTracker.PAUSED, 9500); t.feed(nf, "Player", ForegroundTracker.PAUSED, 9500)
         assertEquals(false, t.visible(10500))
+    }
+
+    @Test fun sameScreenHandOffKeepsVisible() {
+        val t = t()
+        t.feed(nf, "Details", ForegroundTracker.RESUMED, 1000)
+        t.feed(nf, "Details", ForegroundTracker.PAUSED, 5000)
+        t.feed(nf, "Details", ForegroundTracker.RESUMED, 5100)   // a second Details page
+        t.feed(nf, "Details", ForegroundTracker.STOPPED, 5600)   // the first one stops late
+        assertEquals(true, t.visible(9000))
+    }
+
+    @Test fun resumedBeforeShutdownIsNotTrustedAfterIt() {
+        val t = t()
+        t.feed(nf, "Player", ForegroundTracker.RESUMED, 1000)
+        t.feed("android", null, ForegroundTracker.DEVICE_SHUTDOWN, 2000)
+        t.feed("android", null, ForegroundTracker.DEVICE_STARTUP, 60_000)
+        assertEquals(false, t.visible(70_000))
     }
 }

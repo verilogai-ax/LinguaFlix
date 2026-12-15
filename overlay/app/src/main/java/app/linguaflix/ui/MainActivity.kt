@@ -110,7 +110,7 @@ class MainActivity : AppCompatActivity() {
         add(Ui.card(this).apply {
             addView(Ui.title(this@MainActivity, "학습 설정"))
             val styles = Settings.REPEAT_STYLES.keys.toList()
-            addView(Ui.note(this@MainActivity, "반복 방식 — 문장 단위: [반복]을 누르면 방금 끝난 문장(자막 파일 없으면 방금 N초) · 누르고 있기: 누른 순간부터 뗀 순간까지"))
+            addView(Ui.note(this@MainActivity, "반복 방식 (오른쪽 아래 [반복] 버튼)\n· 문장 단위: 누르면 지금 문장을 반복해요. 새 문장이 시작되고 1.5초 안에 누르면 방금 끝난 문장을 반복해요. 자막 파일이 없으면 방금 N초를 반복해요.\n· 누르고 있기: 누른 순간부터 뗀 순간까지를 반복해요. 짧게 누르면 반복을 멈춰요."))
             addView(Ui.choices(this@MainActivity, Settings.REPEAT_STYLES.values.toList(), styles.indexOf(settings.repeatStyle).coerceAtLeast(0)) { settings.repeatStyle = styles[it] })
             val langs = Settings.LANGS.keys.toList()
             addView(Ui.note(this@MainActivity, "학습 언어"))
@@ -144,7 +144,7 @@ class MainActivity : AppCompatActivity() {
         notesState = Ui.title(this, "")
         add(Ui.card(this).apply {
             addView(Ui.title(this@MainActivity, "5번 반복한 문장 → Word"))
-            addView(Ui.note(this@MainActivity, "앱을 쓰기 시작한 뒤 반복한 모든 문장의 횟수를 더해 두고, 합쳐서 5번 이상 반복한 문장만 Word 문서로 내보내요. 넷플릭스 위 ⋯ → 문서 버튼으로도 내보낼 수 있어요. 자막 파일이 있으면 문장과 한국어 번역(준비돼 있을 때)이, 없으면 시간 구간이 들어가요."))
+            addView(Ui.note(this@MainActivity, "앱을 쓰기 시작한 뒤 [반복]·누르고 있기로 반복한 횟수를 문장마다 더해 두고, 합쳐서 5번 이상인 문장만 Word 문서로 내보내요 (A–B 구간 반복은 세지 않아요). 넷플릭스 위 ⋯ → 종이 모양 아이콘으로도 내보낼 수 있어요. 자막 파일이 있으면 문장과 한국어 번역(준비돼 있을 때)이, 없으면 시간 구간이 들어가요."))
             addView(notesState)
             addView(Ui.button(this@MainActivity, "Word 문서로 내보내기 (.docx)", primary = true) { startExport() }, spaced())
             addView(Ui.button(this@MainActivity, "모은 문장 비우기") { confirmClearNotes() }, spaced())
@@ -193,7 +193,7 @@ class MainActivity : AppCompatActivity() {
         mark(usageState, hasUsageAccess(), "허용됨", "허용 안 함 (학습 창이 항상 보여요)")
         val all = StudyNoteFile(this).load()
         val ready = StudyNotes.forExport(all).size
-        mark(notesState, ready > 0, "5번 이상 반복한 문장 ${ready}개 (반복 중인 문장 ${all.size}개)", "아직 5번 반복한 문장이 없어요 (반복 중 ${all.size}개)")
+        mark(notesState, ready > 0, "5번 이상 반복한 문장 ${ready}개 (모은 문장 ${all.size}개)", "아직 5번 반복한 문장이 없어요 (모은 문장 ${all.size}개)")
         mark(keyState, settings.apiKey != null, "키 저장됨", "키 없음 (자막 파일 직접 선택)")
     }
 

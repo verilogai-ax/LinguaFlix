@@ -1,5 +1,8 @@
 package app.linguaflix.notes
 
+import app.linguaflix.playback.RepeatMode
+import app.linguaflix.subtitle.CueTrack
+
 /** A sentence the user repeated, kept for the Word export. [korean] is the on-phone translation if one was ready. */
 data class StudyNote(
     val title: String,
@@ -24,6 +27,18 @@ object StudyNotes {
         val old = list.firstOrNull { it.title == note.title && it.startMs == note.startMs }
         val merged = if (old == null) note else note.copy(repeats = old.repeats + note.repeats, korean = note.korean ?: old.korean)
         return (list.filter { it !== old } + merged).takeLast(MAX)
+    }
+
+    /**
+     * The note for a loop that just ended: a sentence keyed on the file's own cue times (not shifted by the
+     * sync offset, so nudging sync keeps one total), or a replay span with no text. null when nothing fits.
+     */
+    fun fromLoop(m: RepeatMode, track: CueTrack?, title: String, korean: (String) -> String?, nowMs: Long): StudyNote? = when (m) {
+        is RepeatMode.Sentence -> track?.takeIf { m.index < it.size && m.played > 0 }?.cue(m.index)?.let { c ->
+            StudyNote(title, c.startMs, c.endMs, c.text, korean(c.text), m.played, nowMs)
+        }
+        is RepeatMode.Replay -> if (m.played > 0) StudyNote(title, m.aMs, m.bMs, "", null, m.played, nowMs) else null
+        else -> null
     }
 
     fun encode(list: List<StudyNote>): String = list.joinToString("\n") { n ->
