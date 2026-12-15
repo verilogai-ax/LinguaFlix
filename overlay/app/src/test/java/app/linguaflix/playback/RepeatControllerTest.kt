@@ -140,4 +140,28 @@ class RepeatControllerTest {
         q.tapRepeat(1600, 5, 4000); q.release(1700, "버튼")
         assertEquals(1, done.size)
     }
+
+    @Test fun shortLineAlreadyOverIsTheJustEndedOne() {
+        val r = ctl(); r.tapRepeat(4300, 5, 4000)
+        assertEquals(RepeatMode.Sentence(1, 5, 0), r.mode)
+    }
+
+    @Test fun longSilenceBeforeLineDoesNotJumpFarBack() {
+        val track = CueTrack(listOf(Cue(1000, 2000, "a"), Cue(40000, 43000, "b")), 0)
+        val r = RepeatController({ track })
+        assertNull(r.tapRepeat(41000, 5, 4000))
+        assertEquals(RepeatMode.Sentence(1, 5, 0), r.mode)
+    }
+
+    @Test fun startingAnotherLoopCountsTheRunningOne() {
+        val done = mutableListOf<RepeatMode>()
+        val r = RepeatController({ null }).apply { onFinished = { done += it } }
+        r.holdRepeat(10000, 12000, null)
+        r.onTick(10100, 12000); r.onTick(11900, 11800); r.onTick(10000, 11900)
+        r.holdRepeat(20000, 22000, null)
+        assertEquals(1, done.size)
+        r.onTick(20100, 22000); r.onTick(21900, 21800); r.onTick(20000, 21900)
+        r.tapAb(20500, false)
+        assertEquals(2, done.size)
+    }
 }

@@ -154,7 +154,8 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(column) })
 
-        handleExportRequest()
+        // Only a fresh launch from the overlay button, not a restore or a relaunch from Recents.
+        if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) handleExportRequest()
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
     }
 
@@ -211,7 +212,8 @@ class MainActivity : AppCompatActivity() {
     private fun writeDocx(uri: Uri) {
         val ok = runCatching {
             val bytes = DocxWriter.build(StudyNotes.forExport(StudyNoteFile(this).load()), System.currentTimeMillis())
-            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+            val out = runCatching { contentResolver.openOutputStream(uri, "wt") }.getOrNull() ?: contentResolver.openOutputStream(uri, "w")
+            out!!.use { it.write(bytes) }
         }.isSuccess
         Toast.makeText(this, if (ok) "Word 문서로 저장했어요" else "저장하지 못했어요", Toast.LENGTH_LONG).show()
     }

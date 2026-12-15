@@ -2,26 +2,30 @@ package app.linguaflix.netflix
 
 /**
  * Whether [watched] (Netflix) is on screen, from usage events (activity resumed / paused / stopped).
- * Shows again at once; hides only after [hideAfterMs], so Netflix's own screen changes don't flicker.
+ * Tracks each Netflix screen (activity class) separately: going from the list to the player reports
+ * list PAUSED → player RESUMED → list STOPPED, and the late STOPPED must not hide us.
+ * Shows again at once; hides only [hideAfterMs] after the last Netflix screen went away. Feeding the same
+ * events again (overlapping queries) gives the same state.
  */
 class ForegroundTracker(private val watched: String, private val hideAfterMs: Long = 700) {
     private var known = false
-    private var watchedResumed = false
+    private val resumed = mutableSetOf<String>()
     private var goneSince: Long? = null
 
-    fun feed(pkg: String, type: Int, atMs: Long) {
+    fun feed(pkg: String, className: String?, type: Int, atMs: Long) {
         if (pkg != watched) return
         known = true
+        val screen = className ?: ""
         when (type) {
-            RESUMED -> { watchedResumed = true; goneSince = null }
-            PAUSED, STOPPED -> if (watchedResumed) { watchedResumed = false; goneSince = atMs }
+            RESUMED -> { resumed += screen; goneSince = null }
+            PAUSED, STOPPED -> if (resumed.remove(screen) && resumed.isEmpty()) goneSince = atMs
         }
     }
 
     /** null = no event seen yet (don't hide). */
     fun visible(nowMs: Long): Boolean? {
         if (!known) return null
-        if (watchedResumed) return true
+        if (resumed.isNotEmpty()) return true
         val since = goneSince ?: return false
         return nowMs - since < hideAfterMs
     }

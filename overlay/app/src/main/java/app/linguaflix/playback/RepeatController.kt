@@ -60,7 +60,6 @@ class RepeatController(
         mode = RepeatMode.Sentence(i, total, 0)
     }
 
-    /** One button: sentence repeat when a subtitle line has started, else replay the last [replayMs]. */
     /**
      * One button. Sentence repeat when a subtitle line is current; within [JUST_ENDED_MS] of a new line the
      * line that just ended is meant, and we jump back to it now (returned seek target). Else replay [replayMs].
@@ -69,7 +68,10 @@ class RepeatController(
         if (mode is RepeatMode.Sentence || mode is RepeatMode.Replay) { release(posMs, "버튼"); return null }
         val track = trackProvider()
         var i = track?.lastStartedIndex(posMs) ?: -1
-        if (track != null && i > 0 && posMs - track.startMs(i) <= JUST_ENDED_MS) {
+        // Just into a new line (and the previous one ended moments before it): the previous line is meant.
+        // A line that is already over (pos past its end) is itself the one that just ended.
+        if (track != null && i > 0 && posMs <= track.endMs(i) && posMs - track.startMs(i) <= JUST_ENDED_MS &&
+            track.startMs(i) - track.endMs(i - 1) <= JUST_ENDED_GAP_MS) {
             i -= 1
             clear()
             mode = RepeatMode.Sentence(i, total, 0)
@@ -92,7 +94,7 @@ class RepeatController(
     /** "누르고 있기": the span the user held the button over becomes the loop; jump to its start now. */
     fun holdRepeat(pressMs: Long, releaseMs: Long, total: Int?): Long? {
         if (releaseMs - pressMs < MIN_AB_MS) { log?.add(releaseMs, "누르고 있기 무시 (${releaseMs - pressMs}ms)"); return null }
-        clear()
+        release(releaseMs, "새 구간")
         mode = RepeatMode.Replay(pressMs, releaseMs, total, 0)
         log?.add(releaseMs, "누르고 있기 구간 ${PlaybackMath.formatTenths(pressMs)} → ${PlaybackMath.formatTenths(releaseMs)}")
         return seek(pressMs, releaseMs)
@@ -127,7 +129,7 @@ class RepeatController(
             else -> {
                 val track = if (snapToSentence) trackProvider() else null
                 rawA = posMs
-                clear()
+                release(posMs, "A–B 시작")
                 mode = RepeatMode.AbPending(track?.indexAt(posMs)?.takeIf { it >= 0 }?.let(track::startMs) ?: posMs)
             }
         }
@@ -191,5 +193,6 @@ class RepeatController(
         const val MIN_PLAY_MS = 300L
         const val STEP_LEAP_MS = 1000L
         const val JUST_ENDED_MS = 1500L
+        const val JUST_ENDED_GAP_MS = 3000L
     }
 }

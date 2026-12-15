@@ -74,6 +74,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var track: CueTrack? = null
     private val repeat = RepeatController({ track }, log = log)
     private var holdStartPos: Long? = null
+    private var stoppedOnPress = false
     private lateinit var notes: StudyNoteFile
     private var shownStyle: String? = null
 
@@ -442,15 +443,22 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
 
     override fun dockHoldStart() {
         holdStartPos = if (snapshot.found) freshPosition() else null
+        // A running loop would keep jumping back during the hold: end (and count) it first.
+        stoppedOnPress = false
+        holdStartPos?.let { p ->
+            if (repeat.mode is RepeatMode.Sentence || repeat.mode is RepeatMode.Replay) { repeat.release(p, "누르고 있기"); stoppedOnPress = true }
+        }
+        refreshRepeatViews()
     }
 
     override fun dockHoldEnd(heldMs: Long) {
         val press = holdStartPos
         holdStartPos = null
-        if (press == null || !snapshot.found) { refreshRepeatViews(); return }
+        // heldMs < 0: the system took the touch away (cancel) — no loop, no hint.
+        if (press == null || heldMs < 0 || !snapshot.found) { refreshRepeatViews(); return }
         if (heldMs < HOLD_MIN_MS) {
-            if (repeat.mode != RepeatMode.Off) { repeat.release(press, "버튼") }
-            else toast("누르고 있다가 문장이 끝나면 떼세요")
+            // A short tap stops a running loop (already ended on press); otherwise explain the gesture.
+            if (!stoppedOnPress) toast("누르고 있다가 문장이 끝나면 떼세요")
             refreshRepeatViews(); return
         }
         repeat.holdRepeat(press, freshPosition(), settings.repeatTotal)?.let { session.seekTo(it); dock.showNudge() }
@@ -490,7 +498,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
                 val tr = track ?: return
                 if (m.index >= tr.size) return
                 val text = tr.cue(m.index).text
-                StudyNote(workTitle, tr.startMs(m.index), tr.endMs(m.index), text, lines?.cached(text), m.played, System.currentTimeMillis())
+                // Key on the file's own cue times (not shifted by the sync offset), so nudging sync keeps one total.
+                val cue = tr.cue(m.index)
+                StudyNote(workTitle, cue.startMs, cue.endMs, text, lines?.cached(text), m.played, System.currentTimeMillis())
             }
             is RepeatMode.Replay -> StudyNote(workTitle, m.aMs, m.bMs, "", null, m.played, System.currentTimeMillis())
             else -> return
@@ -518,13 +528,14 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
             lastUsagePoll = now
             if (!hasUsageAccess()) return true
             val usm = getSystemService(UsageStatsManager::class.java)
-            val from = if (usageQueriedTo == 0L) now - USAGE_LOOKBACK_MS else usageQueriedTo
+            // Overlap the windows: events are recorded a little late. Replaying them gives the same state.
+            val from = if (usageQueriedTo == 0L) now - USAGE_LOOKBACK_MS else usageQueriedTo - USAGE_OVERLAP_MS
             runCatching {
                 val events = usm.queryEvents(from, now)
                 val e = UsageEvents.Event()
                 while (events.hasNextEvent()) {
                     events.getNextEvent(e)
-                    foreground.feed(e.packageName, e.eventType, e.timeStamp)
+                    foreground.feed(e.packageName, e.className, e.eventType, e.timeStamp)
                 }
             }
             usageQueriedTo = now
@@ -596,9 +607,11 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     // ---- subtitles ----
 
     private fun loadTitle(newTitle: String) {
+        // Count a loop that was running in the previous work (collected under its title) before switching.
+        repeat.release(previousPos ?: snapshot.positionMs, "작품 바뀜")
+        repeat.clear()
         title = newTitle
         track = null
-        repeat.clear()
         loadJob?.cancel()
         loadJob = scope.launch {
             val state = store.load(newTitle) ?: return@launch
@@ -618,7 +631,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         if (!snapshot.found) return
         val pos = position()
         val target = PlaybackMath.seekTarget(pos, delta, snapshot.durationMs)
-        if (repeat.mode is RepeatMode.Sentence || repeat.mode is RepeatMode.Replay) repeat.clear()
+        if (repeat.mode is RepeatMode.Sentence || repeat.mode is RepeatMode.Replay) repeat.release(pos, "이동 버튼")
         repeat.expectSeek(target, pos)
         session.seekTo(target)
     }
@@ -627,10 +640,10 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         touched()
         if (target == null || !snapshot.found) return
         val pos = position()
-        if (repeat.mode is RepeatMode.Replay) repeat.clear()
+        if (repeat.mode is RepeatMode.Replay) repeat.release(pos, "문장 이동")
         if (repeat.mode is RepeatMode.Sentence) {
-            // Repeat follows the user to the new sentence.
-            repeat.clear()
+            // Repeat follows the user to the new sentence (the repeats so far count for the old one).
+            repeat.release(pos, "문장 이동")
             repeat.toggleSentence(target, settings.repeatTotal)
         }
         repeat.expectSeek(target, pos)
@@ -716,6 +729,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val log = RepeatLog()
         private const val HOLD_MIN_MS = 300L
         private const val USAGE_POLL_MS = 500L
+        private const val USAGE_OVERLAP_MS = 3000L
         private const val USAGE_LOOKBACK_MS = 6 * 60 * 60 * 1000L
         const val ACTION_RELOAD_SUBTITLE = "app.linguaflix.action.RELOAD_SUBTITLE"
         const val ACTION_STOP = "app.linguaflix.action.STOP"

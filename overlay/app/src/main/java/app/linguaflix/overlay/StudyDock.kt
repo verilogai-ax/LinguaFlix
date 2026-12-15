@@ -119,10 +119,16 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
                     repeat.text = "●"; repeat.setTextColor(Color.parseColor("#FF5A5F"))
                     actions.dockHoldStart()
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (holding) {
+                MotionEvent.ACTION_UP -> if (holding) {
                     holding = false
                     repeat.setTextColor(Glass.TEXT); shownMode = null
                     actions.dockHoldEnd(SystemClock.uptimeMillis() - pressedAt)
+                }
+                // Taken away by the system (edge swipe etc.): no loop, just reset.
+                MotionEvent.ACTION_CANCEL -> if (holding) {
+                    holding = false
+                    repeat.setTextColor(Glass.TEXT); shownMode = null
+                    actions.dockHoldEnd(-1)
                 }
             }
             true
