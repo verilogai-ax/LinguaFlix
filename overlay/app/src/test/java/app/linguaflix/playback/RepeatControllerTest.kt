@@ -4,6 +4,7 @@ import app.linguaflix.subtitle.Cue
 import app.linguaflix.subtitle.CueTrack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RepeatControllerTest {
@@ -74,7 +75,7 @@ class RepeatControllerTest {
         assertNull(r.onTick(1000, 950))
         assertEquals(1000L, r.onTick(1350, 1250))
     }
-    @Test fun tapRepeatUsesSentenceWithSubtitles() { val r = ctl(); r.tapRepeat(3200, 3, 4000); assertEquals(RepeatMode.Sentence(1, 3, 0), r.mode) }
+    @Test fun tapRepeatUsesSentenceWithSubtitles() { val r = ctl(); r.tapRepeat(7600, 3, 4000); assertEquals(RepeatMode.Sentence(2, 3, 0), r.mode) }
     @Test fun tapRepeatReplaysWithoutSubtitles() {
         val r = RepeatController({ null }); r.tapRepeat(10000, 2, 4000); assertEquals(RepeatMode.Replay(6000, 10000, 2, 0), r.mode)
         assertEquals(6000L, r.onTick(9860, 9760)); r.onTick(6100, 9860)
@@ -95,10 +96,19 @@ class RepeatControllerTest {
     @Test fun nudgeReplayAndIgnoreElsewhere() {
         val r = RepeatController({ null }); r.tapRepeat(10000, null, 4000); r.nudge(Edge.B, -500)
         assertEquals(RepeatMode.Replay(6000, 9500, null, 0), r.mode)
-        val s = ctl(); s.tapRepeat(3200, 3, 4000); s.nudge(Edge.A, -500); assertEquals(RepeatMode.Sentence(1, 3, 0), s.mode)
+        val s = ctl(); s.tapRepeat(4600, 3, 4000); s.nudge(Edge.A, -500); assertEquals(RepeatMode.Sentence(1, 3, 0), s.mode)
     }
     @Test fun tapRepeatLongAfterLastLineReplays() {
         val r = ctl(); r.tapRepeat(10000, 3, 4000); assertEquals(RepeatMode.Replay(6000, 10000, 3, 0), r.mode)
         val s = ctl(); s.tapRepeat(5000, 3, 4000); assertEquals(RepeatMode.Sentence(1, 3, 0), s.mode)
     }
+    @Test fun justEndedSentenceRule() {
+        val r = ctl(); assertEquals(1000L, r.tapRepeat(3800, 5, 4000)); assertEquals(RepeatMode.Sentence(0, 5, 0), r.mode)
+        val s = ctl(); assertNull(s.tapRepeat(4600, 5, 4000)); assertEquals(RepeatMode.Sentence(1, 5, 0), s.mode)
+        val f = ctl(); f.tapRepeat(1200, 5, 4000); assertEquals(RepeatMode.Sentence(0, 5, 0), f.mode)
+    }
+    @Test fun justEndedSeekIsNotUserJump() { val r = ctl(); r.tapRepeat(3800, 5, 4000); assertNull(r.onTick(3900, 3800)); assertNull(r.onTick(1100, 3900)); assertEquals(RepeatMode.Sentence(0, 5, 0), r.mode) }
+    @Test fun holdMakesReplayAndSeeksBack() { val r = RepeatController({ null }); assertEquals(10000L, r.holdRepeat(10000, 13500, 5)); assertEquals(RepeatMode.Replay(10000, 13500, 5, 0), r.mode); assertNull(r.onTick(10100, 13500)) }
+    @Test fun holdTooShortOrBackwardsIgnored() { val r = RepeatController({ null }); assertNull(r.holdRepeat(10000, 10200, 5)); assertNull(r.holdRepeat(10000, 9000, 5)); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun clearReasonIsLogged() { val l = RepeatLog(); val r = RepeatController({ null }, log = l); r.tapRepeat(10000, null, 4000); r.onTick(30000, 10100); assertTrue(l.text().contains("사용자 이동")) }
 }

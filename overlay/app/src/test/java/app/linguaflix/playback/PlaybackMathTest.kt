@@ -35,4 +35,5 @@ class PlaybackMathTest {
         assertEquals("1:02:03", PlaybackMath.format(3_723_000))
         assertEquals("0:05", PlaybackMath.format(5_400))
     }
+    @Test fun formatTenths() { org.junit.Assert.assertEquals("12:03.4", PlaybackMath.formatTenths(723_450)); org.junit.Assert.assertEquals("1:02:03.0", PlaybackMath.formatTenths(3_723_000)) }
 }

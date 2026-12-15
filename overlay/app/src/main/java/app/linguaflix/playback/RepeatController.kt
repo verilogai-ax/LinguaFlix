@@ -23,6 +23,7 @@ class RepeatController(
     private val trackProvider: () -> CueTrack?,
     private val earlyMs: Long = 150,
     private val jumpMs: Long = 2000,
+    private val log: RepeatLog? = null,
 ) {
     var mode: RepeatMode = RepeatMode.Off
         private set
@@ -35,6 +36,11 @@ class RepeatController(
 
     fun clear() { mode = RepeatMode.Off; lastTarget = null; waitTicks = 0 }
 
+    private fun release(posMs: Long, reason: String) {
+        if (mode != RepeatMode.Off) log?.add(posMs, "해제: $reason")
+        clear()
+    }
+
     fun toggleSentence(posMs: Long, total: Int?) {
         if (mode is RepeatMode.Sentence) { clear(); return }
         val track = trackProvider() ?: return
@@ -45,15 +51,41 @@ class RepeatController(
     }
 
     /** One button: sentence repeat when a subtitle line has started, else replay the last [replayMs]. */
-    fun tapRepeat(posMs: Long, total: Int?, replayMs: Long) {
-        if (mode is RepeatMode.Sentence || mode is RepeatMode.Replay) { clear(); return }
+    /**
+     * One button. Sentence repeat when a subtitle line is current; within [JUST_ENDED_MS] of a new line the
+     * line that just ended is meant, and we jump back to it now (returned seek target). Else replay [replayMs].
+     */
+    fun tapRepeat(posMs: Long, total: Int?, replayMs: Long): Long? {
+        if (mode is RepeatMode.Sentence || mode is RepeatMode.Replay) { release(posMs, "버튼"); return null }
         val track = trackProvider()
-        val i = track?.lastStartedIndex(posMs) ?: -1
+        var i = track?.lastStartedIndex(posMs) ?: -1
+        if (track != null && i > 0 && posMs - track.startMs(i) <= JUST_ENDED_MS) {
+            i -= 1
+            clear()
+            mode = RepeatMode.Sentence(i, total, 0)
+            log?.add(posMs, "문장 반복 (방금 끝난 문장 ${PlaybackMath.formatTenths(track.startMs(i))} → ${PlaybackMath.formatTenths(track.endMs(i))})")
+            return seek(track.startMs(i), posMs)
+        }
         // Long after a line ended (no dialogue, or past the file's end) the sentence is gone: replay instead.
-        if (i >= 0 && posMs <= track!!.endMs(i) + jumpMs) { clear(); mode = RepeatMode.Sentence(i, total, 0); return }
-        if (posMs < MIN_AB_MS) return
+        if (track != null && i >= 0 && posMs <= track.endMs(i) + jumpMs) {
+            clear(); mode = RepeatMode.Sentence(i, total, 0)
+            log?.add(posMs, "문장 반복 (${PlaybackMath.formatTenths(track.startMs(i))} → ${PlaybackMath.formatTenths(track.endMs(i))})")
+            return null
+        }
+        if (posMs < MIN_AB_MS) return null
         clear()
         mode = RepeatMode.Replay(maxOf(0, posMs - replayMs), posMs, total, 0)
+        log?.add(posMs, "다시 듣기 ${replayMs / 1000}초")
+        return null
+    }
+
+    /** "누르고 있기": the span the user held the button over becomes the loop; jump to its start now. */
+    fun holdRepeat(pressMs: Long, releaseMs: Long, total: Int?): Long? {
+        if (releaseMs - pressMs < MIN_AB_MS) { log?.add(releaseMs, "누르고 있기 무시 (${releaseMs - pressMs}ms)"); return null }
+        clear()
+        mode = RepeatMode.Replay(pressMs, releaseMs, total, 0)
+        log?.add(releaseMs, "누르고 있기 구간 ${PlaybackMath.formatTenths(pressMs)} → ${PlaybackMath.formatTenths(releaseMs)}")
+        return seek(pressMs, releaseMs)
     }
 
     /** Fine-tune a loop edge; keeps A ≥ 0 and B − A ≥ 300ms. Only A-B and replay loops have editable edges. */
@@ -95,13 +127,19 @@ class RepeatController(
     fun onTick(posMs: Long, previousPosMs: Long): Long? {
         val target = lastTarget
         val nearTarget = target != null && abs(posMs - target) <= TARGET_SLACK_MS
-        if (abs(posMs - previousPosMs) > jumpMs && !nearTarget) { clear(); return null }
+        if (abs(posMs - previousPosMs) > jumpMs && !nearTarget) {
+            release(posMs, "사용자 이동 (${PlaybackMath.formatTenths(previousPosMs)} → ${PlaybackMath.formatTenths(posMs)})"); return null
+        }
         if (target != null) {
             // Landed once the report is closer to the target than to where we jumped from;
             // stale reports must not count as another repeat. Give up waiting after a while
             // so a seek Netflix ignored is retried.
             val landed = abs(posMs - target) < abs(posMs - seekFrom)
-            if (landed || ++waitTicks > MAX_WAIT_TICKS) { lastTarget = null; waitTicks = 0 } else return null
+            if (landed) { lastTarget = null; waitTicks = 0 }
+            else if (++waitTicks > MAX_WAIT_TICKS) {
+                log?.add(posMs, "이동이 반영되지 않음 (목표 ${PlaybackMath.formatTenths(target)}) · 다시 시도")
+                lastTarget = null; waitTicks = 0
+            } else return null
         }
         return when (val m = mode) {
             is RepeatMode.Sentence -> {
@@ -122,11 +160,11 @@ class RepeatController(
     /** Counted loop over [start, end] (sentence or replay). */
     private inline fun loop(start: Long, end: Long, total: Int?, played: Int, posMs: Long, previousPosMs: Long, countRepeat: () -> Unit): Long? {
         // Far outside the span means the user went elsewhere (even in small steps): let go.
-        if (posMs > end + jumpMs || posMs < start - jumpMs) { clear(); return null }
+        if (posMs > end + jumpMs || posMs < start - jumpMs) { release(posMs, "구간 밖"); return null }
         if (posMs < maxOf(end - earlyMs, start + MIN_PLAY_MS)) return null
         // Playing moves ~one tick at a time; a forward leap past the end is the user skipping on.
-        if (posMs - previousPosMs > STEP_LEAP_MS) { clear(); return null }
-        if (total != null && played >= total) { clear(); return null }
+        if (posMs - previousPosMs > STEP_LEAP_MS) { release(posMs, "앞으로 건너뜀 (${posMs - previousPosMs}ms)"); return null }
+        if (total != null && played >= total) { release(posMs, "횟수 끝 ($played/$total)"); return null }
         countRepeat()
         return seek(start, posMs)
     }
@@ -134,7 +172,7 @@ class RepeatController(
     /** Tell the controller about a seek made by our own buttons so it is not taken for a user jump. */
     fun expectSeek(to: Long, from: Long) { lastTarget = to; seekFrom = from; waitTicks = 0 }
 
-    private fun seek(to: Long, from: Long): Long { expectSeek(to, from); return to }
+    private fun seek(to: Long, from: Long): Long { expectSeek(to, from); log?.add(from, "이동 → ${PlaybackMath.formatTenths(to)}"); return to }
 
     private companion object {
         const val MIN_AB_MS = 300L
@@ -142,5 +180,6 @@ class RepeatController(
         const val MAX_WAIT_TICKS = 25
         const val MIN_PLAY_MS = 300L
         const val STEP_LEAP_MS = 1000L
+        const val JUST_ENDED_MS = 1500L
     }
 }

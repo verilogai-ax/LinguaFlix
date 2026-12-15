@@ -14,6 +14,9 @@ object PlaybackMath {
 
     fun supportsSeek(actions: Long): Boolean = actions and PlaybackState.ACTION_SEEK_TO != 0L
 
+    /** "12:03.4" (or "1:02:03.0"): positions with tenths, for the repeat range and log. */
+    fun formatTenths(ms: Long): String = "${format(ms)}.${(ms.coerceAtLeast(0) % 1000) / 100}"
+
     fun format(ms: Long): String {
         val total = ms / 1000
         val h = total / 3600
