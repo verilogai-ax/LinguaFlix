@@ -26,6 +26,7 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         fun nextSentence()
         fun openSync()
         fun closeOverlay()
+        fun exportNotes()
     }
 
     val subtitle = TextView(context).apply {
@@ -75,6 +76,7 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         controls.addView(View(context).apply { setBackgroundColor(Color.argb(46, 255, 255, 255)) },
             LayoutParams(context.dp(1f), context.dp(24f)).apply { marginStart = context.dp(4f); marginEnd = context.dp(4f) })
         controls.addView(iconButton(R.drawable.ic_tune, "싱크·자막 설정") { actions.openSync() })
+        controls.addView(iconButton(R.drawable.ic_export_doc, "5번 반복한 문장 Word로 내보내기") { actions.exportNotes() })
         controls.addView(iconButton(R.drawable.ic_close, "학습 창 끄기") { actions.closeOverlay() })
     }
 

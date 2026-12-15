@@ -111,4 +111,33 @@ class RepeatControllerTest {
     @Test fun holdMakesReplayAndSeeksBack() { val r = RepeatController({ null }); assertEquals(10000L, r.holdRepeat(10000, 13500, 5)); assertEquals(RepeatMode.Replay(10000, 13500, 5, 0), r.mode); assertNull(r.onTick(10100, 13500)) }
     @Test fun holdTooShortOrBackwardsIgnored() { val r = RepeatController({ null }); assertNull(r.holdRepeat(10000, 10200, 5)); assertNull(r.holdRepeat(10000, 9000, 5)); assertEquals(RepeatMode.Off, r.mode) }
     @Test fun clearReasonIsLogged() { val l = RepeatLog(); val r = RepeatController({ null }, log = l); r.tapRepeat(10000, null, 4000); r.onTick(30000, 10100); assertTrue(l.text().contains("사용자 이동")) }
+
+    @Test fun onFinishedFiresOnceWhenCountIsDone() {
+        val done = mutableListOf<RepeatMode>()
+        val r = RepeatController({ null })
+        r.onFinished = { done += it }
+        r.holdRepeat(10000, 12000, 1)
+        assertNull(r.onTick(10100, 12000))
+        assertEquals(10000L, r.onTick(11900, 11800))
+        r.onTick(10000, 11900)
+        assertNull(r.onTick(11900, 11800))
+        assertEquals(listOf<RepeatMode>(RepeatMode.Replay(10000, 12000, 1, 1)), done)
+        assertEquals(RepeatMode.Off, r.mode)
+    }
+
+    @Test fun anyLoopWithARepeatIsReportedWhenItEnds() {
+        val track = CueTrack(listOf(Cue(1000, 2000, "hi")), 0)
+        val done = mutableListOf<RepeatMode>()
+        val r = RepeatController({ track }).apply { onFinished = { done += it } }
+        r.tapRepeat(1600, null, 4000)
+        var pos = 1600L
+        repeat(400) { val prev = pos; pos += 100; r.onTick(pos, prev)?.let { pos = it; r.onTick(pos, prev) } }
+        assertEquals(0, done.size)
+        r.release(pos, "버튼")
+        assertEquals(1, done.size)
+        assertTrue((done[0] as RepeatMode.Sentence).played >= 5)
+        val q = RepeatController({ track }).apply { onFinished = { done += it } }
+        q.tapRepeat(1600, 5, 4000); q.release(1700, "버튼")
+        assertEquals(1, done.size)
+    }
 }

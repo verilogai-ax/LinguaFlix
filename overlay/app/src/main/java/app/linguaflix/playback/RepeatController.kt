@@ -36,9 +36,19 @@ class RepeatController(
 
     fun clear() { mode = RepeatMode.Off; lastTarget = null; waitTicks = 0 }
 
+    /** Called when a sentence/replay loop ends after at least one repeat (any reason), with its last state. */
+    var onFinished: ((RepeatMode) -> Unit)? = null
+
     fun release(posMs: Long, reason: String) {
-        if (mode != RepeatMode.Off) log?.add(posMs, "해제: $reason")
+        val m = mode
+        if (m != RepeatMode.Off) log?.add(posMs, "해제: $reason")
         clear()
+        val done = when (m) {
+            is RepeatMode.Sentence -> m.played >= 1
+            is RepeatMode.Replay -> m.played >= 1
+            else -> false
+        }
+        if (done) onFinished?.invoke(m)
     }
 
     fun toggleSentence(posMs: Long, total: Int?) {

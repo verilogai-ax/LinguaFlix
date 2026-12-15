@@ -30,6 +30,9 @@ import app.linguaflix.playback.RepeatController
 import app.linguaflix.playback.Edge
 import app.linguaflix.playback.RepeatMode
 import app.linguaflix.playback.RepeatLog
+import app.linguaflix.notes.StudyNote
+import app.linguaflix.notes.StudyNoteFile
+import app.linguaflix.notes.StudyNotes
 import app.linguaflix.netflix.ForegroundTracker
 import app.linguaflix.netflix.NETFLIX_PACKAGE
 import android.app.AppOpsManager
@@ -71,6 +74,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var track: CueTrack? = null
     private val repeat = RepeatController({ track }, log = log)
     private var holdStartPos: Long? = null
+    private lateinit var notes: StudyNoteFile
     private var shownStyle: String? = null
 
     // Netflix on screen? (usage events; without that permission we always show)
@@ -115,6 +119,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         settings = Settings(this)
         trackLang = settings.learnLang
         store = TitleStore(this)
+        notes = StudyNoteFile(this)
+        repeat.onFinished = { m -> collect(m) }
         addWindows()
         handler.post(tick)
     }
@@ -474,6 +480,30 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         return snapshot.positionMs
     }
 
+    // ---- collected sentences (Word export in the app) ----
+
+    /** Every finished loop adds its repeats to the sentence; 5+ in total go into the Word export. */
+    private fun collect(m: RepeatMode) {
+        val workTitle = title ?: snapshot.title ?: UNTITLED
+        val note = when (m) {
+            is RepeatMode.Sentence -> {
+                val tr = track ?: return
+                if (m.index >= tr.size) return
+                val text = tr.cue(m.index).text
+                StudyNote(workTitle, tr.startMs(m.index), tr.endMs(m.index), text, lines?.cached(text), m.played, System.currentTimeMillis())
+            }
+            is RepeatMode.Replay -> StudyNote(workTitle, m.aMs, m.bMs, "", null, m.played, System.currentTimeMillis())
+            else -> return
+        }
+        scope.launch {
+            val total = withContext(Dispatchers.IO) { runCatching { notes.add(note) }.getOrNull() } ?: return@launch
+            // Tell once, when the sentence first reaches the export threshold.
+            if (total >= StudyNotes.EXPORT_MIN_REPEATS && total - note.repeats < StudyNotes.EXPORT_MIN_REPEATS) {
+                android.widget.Toast.makeText(this@OverlayService, "✓ ${StudyNotes.EXPORT_MIN_REPEATS}번 반복한 문장으로 모았어요 (⋯ → 문서 버튼으로 Word 내보내기)", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     // ---- Netflix on screen ----
 
     private fun hasUsageAccess(): Boolean {
@@ -622,6 +652,15 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         dockAb()
     }
 
+    /** 문서 button: open the app's save dialog for the Word file of sentences repeated 5+ times. */
+    override fun exportNotes() {
+        setControlsVisible(false)
+        val intent = Intent().setClassName(this, "app.linguaflix.ui.MainActivity")
+            .putExtra(EXTRA_EXPORT_NOTES, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        runCatching { startActivity(intent) }
+    }
+
     /** ✕ in the full controls: close the study window (the app can start it again). */
     override fun closeOverlay() {
         toast("학습 창을 껐어요 · 다시 켜려면 LinguaFlix 앱에서 '학습 시작'")
@@ -681,6 +720,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         const val ACTION_RELOAD_SUBTITLE = "app.linguaflix.action.RELOAD_SUBTITLE"
         const val ACTION_STOP = "app.linguaflix.action.STOP"
         const val EXTRA_TITLE = "title"
+        const val EXTRA_EXPORT_NOTES = "export_notes"
         const val UNTITLED = "untitled"
         @Volatile var running = false
             private set

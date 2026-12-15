@@ -15,7 +15,12 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import app.linguaflix.notes.DocxWriter
+import app.linguaflix.notes.StudyNoteFile
+import app.linguaflix.notes.StudyNotes
 import androidx.core.app.NotificationManagerCompat
 import app.linguaflix.netflix.MediaListener
 import app.linguaflix.netflix.NETFLIX_PACKAGE
@@ -25,11 +30,15 @@ import app.linguaflix.overlay.OverlayService
 
 /** Start screen: permissions, OpenSubtitles key, study settings, and "학습 시작". */
 class MainActivity : AppCompatActivity() {
+    private companion object { const val DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
+
     private lateinit var settings: Settings
     private lateinit var notifState: TextView
     private lateinit var overlayState: TextView
     private lateinit var keyState: TextView
     private lateinit var usageState: TextView
+    private lateinit var notesState: TextView
+    private val exportDocx = registerForActivityResult(ActivityResultContracts.CreateDocument(DOCX_MIME)) { uri -> uri?.let(::writeDocx) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -131,11 +140,35 @@ class MainActivity : AppCompatActivity() {
             if (OverlayService.running) startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_STOP))
         })
 
+        // collected sentences → Word
+        notesState = Ui.title(this, "")
+        add(Ui.card(this).apply {
+            addView(Ui.title(this@MainActivity, "5번 반복한 문장 → Word"))
+            addView(Ui.note(this@MainActivity, "앱을 쓰기 시작한 뒤 반복한 모든 문장의 횟수를 더해 두고, 합쳐서 5번 이상 반복한 문장만 Word 문서로 내보내요. 넷플릭스 위 ⋯ → 문서 버튼으로도 내보낼 수 있어요. 자막 파일이 있으면 문장과 한국어 번역(준비돼 있을 때)이, 없으면 시간 구간이 들어가요."))
+            addView(notesState)
+            addView(Ui.button(this@MainActivity, "Word 문서로 내보내기 (.docx)", primary = true) { startExport() }, spaced())
+            addView(Ui.button(this@MainActivity, "모은 문장 비우기") { confirmClearNotes() }, spaced())
+        })
+
         add(Ui.button(this, "반복 기록 복사 (문제 알려 줄 때)") { copyLog() })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(column) })
 
+        handleExportRequest()
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleExportRequest()
+    }
+
+    /** The overlay's 문서 button opens this screen straight into the Word export. */
+    private fun handleExportRequest() {
+        if (intent?.getBooleanExtra(OverlayService.EXTRA_EXPORT_NOTES, false) != true) return
+        intent.removeExtra(OverlayService.EXTRA_EXPORT_NOTES)
+        startExport()
     }
 
     override fun onResume() {
@@ -157,12 +190,38 @@ class MainActivity : AppCompatActivity() {
         mark(notifState, hasNotificationAccess(), "허용됨", "필요해요")
         mark(overlayState, hasOverlay(), "허용됨", "필요해요")
         mark(usageState, hasUsageAccess(), "허용됨", "허용 안 함 (학습 창이 항상 보여요)")
+        val all = StudyNoteFile(this).load()
+        val ready = StudyNotes.forExport(all).size
+        mark(notesState, ready > 0, "5번 이상 반복한 문장 ${ready}개 (반복 중인 문장 ${all.size}개)", "아직 5번 반복한 문장이 없어요 (반복 중 ${all.size}개)")
         mark(keyState, settings.apiKey != null, "키 저장됨", "키 없음 (자막 파일 직접 선택)")
     }
 
     private fun hasUsageAccess(): Boolean {
         val ops = getSystemService(android.app.AppOpsManager::class.java)
         return ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == android.app.AppOpsManager.MODE_ALLOWED
+    }
+
+    private fun startExport() {
+        if (StudyNotes.forExport(StudyNoteFile(this).load()).isEmpty()) { Toast.makeText(this, "아직 5번 반복한 문장이 없어요", Toast.LENGTH_LONG).show(); return }
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.KOREA).format(java.util.Date())
+        runCatching { exportDocx.launch("LinguaFlix-문장-$day.docx") }
+            .onFailure { Toast.makeText(this, "파일 저장 화면을 열지 못했어요", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun writeDocx(uri: Uri) {
+        val ok = runCatching {
+            val bytes = DocxWriter.build(StudyNotes.forExport(StudyNoteFile(this).load()), System.currentTimeMillis())
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(bytes) }
+        }.isSuccess
+        Toast.makeText(this, if (ok) "Word 문서로 저장했어요" else "저장하지 못했어요", Toast.LENGTH_LONG).show()
+    }
+
+    private fun confirmClearNotes() {
+        AlertDialog.Builder(this)
+            .setMessage("모은 문장을 모두 지울까요? (내보낸 Word 파일은 그대로예요)")
+            .setPositiveButton("지우기") { _, _ -> StudyNoteFile(this).clear(); refresh() }
+            .setNegativeButton("취소", null)
+            .show()
     }
 
     private fun copyLog() {
