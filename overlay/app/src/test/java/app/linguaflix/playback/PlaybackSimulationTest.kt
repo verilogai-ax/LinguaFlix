@@ -19,7 +19,7 @@ class PlaybackSimulationTest {
         Cue(20_000, 23_000, "You can't keep doing this."),
     ), 0)
 
-    private inner class Sim(var pos: Long, private val lagTicks: Int, tr: CueTrack? = track) {
+    private inner class Sim(var pos: Long, private val lagTicks: Int, tr: CueTrack? = track, private val landOffsetMs: Long = 0) {
         val log = RepeatLog()
         val ctl = RepeatController({ tr }, log = log)
         var notes = emptyList<StudyNote>()
@@ -33,7 +33,7 @@ class PlaybackSimulationTest {
 
         fun tick() {
             val p = pending
-            if (p != null && wait-- <= 0) { pos = p; pending = null } else pos += 100
+            if (p != null && wait-- <= 0) { pos = maxOf(0, p + landOffsetMs); pending = null } else pos += 100
             ctl.onTick(pos, prev)?.let(::seek)
             prev = pos
         }
@@ -109,5 +109,36 @@ class PlaybackSimulationTest {
         val out = StudyNotes.forExport(s.notes)
         assertEquals(1, out.size)
         assertEquals(5, out.single().repeats)
+    }
+
+    /** Netflix lands a seek on a nearby earlier point (keyframe), seconds before the target. */
+    @Test fun seekLandingEarlyStillRepeatsFiveTimes() {
+        for (early in listOf(-500L, -2_500L, -4_000L)) for (lag in listOf(0, 2)) {
+            val s = Sim(10_000, lag, landOffsetMs = early)
+            s.run(1_000)
+            s.ctl.tapRepeat(s.pos, 5, 4000)?.let(s::seek)
+            s.run(60_000)
+            assertEquals("early $early lag $lag: ${s.log.text()}", 5, s.notes.singleOrNull()?.repeats)
+            assertEquals(RepeatMode.Off, s.ctl.mode)
+        }
+    }
+
+    @Test fun seekLandingEarlyHoldLoopFiveTimes() {
+        val s = Sim(50_000, 1, tr = null, landOffsetMs = -3_000)
+        val press = s.pos
+        s.run(2_000)
+        s.ctl.holdRepeat(press, s.pos, 5)?.let(s::seek)
+        s.run(60_000)
+        assertEquals(s.log.text(), 5, s.notes.singleOrNull()?.repeats)
+    }
+
+    @Test fun realUserJumpStillReleasesAfterEarlyLanding() {
+        val s = Sim(10_000, 1, landOffsetMs = -3_000)
+        s.run(1_000)
+        s.ctl.tapRepeat(s.pos, 5, 4000)?.let(s::seek)
+        s.run(6_000)
+        s.pos = 200_000
+        s.run(1_000)
+        assertEquals(RepeatMode.Off, s.ctl.mode)
     }
 }

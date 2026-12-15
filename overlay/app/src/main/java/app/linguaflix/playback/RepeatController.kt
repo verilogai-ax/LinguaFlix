@@ -34,7 +34,13 @@ class RepeatController(
     private var waitTicks = 0
     private var rawA = 0L
 
-    fun clear() { mode = RepeatMode.Off; lastTarget = null; waitTicks = 0 }
+    fun clear() { mode = RepeatMode.Off; lastTarget = null; waitTicks = 0; approachFrom = null }
+
+    /**
+     * Netflix lands a seek on a nearby earlier point (keyframe), often seconds before the target. After such a
+     * landing we are playing towards the loop's start from here: not the user leaving the span.
+     */
+    private var approachFrom: Long? = null
 
     /** Called when a sentence/replay loop ends after at least one repeat (any reason), with its last state. */
     var onFinished: ((RepeatMode) -> Unit)? = null
@@ -138,7 +144,7 @@ class RepeatController(
     /** Returns the position to seek to, or null to leave playback alone. */
     fun onTick(posMs: Long, previousPosMs: Long): Long? {
         val target = lastTarget
-        val nearTarget = target != null && abs(posMs - target) <= TARGET_SLACK_MS
+        val nearTarget = target != null && posMs >= target - EARLY_LAND_MS && posMs <= target + TARGET_SLACK_MS
         if (abs(posMs - previousPosMs) > jumpMs && !nearTarget) {
             release(posMs, "사용자 이동 (${PlaybackMath.formatTenths(previousPosMs)} → ${PlaybackMath.formatTenths(posMs)})"); return null
         }
@@ -147,7 +153,13 @@ class RepeatController(
             // stale reports must not count as another repeat. Give up waiting after a while
             // so a seek Netflix ignored is retried.
             val landed = abs(posMs - target) < abs(posMs - seekFrom)
-            if (landed) { lastTarget = null; waitTicks = 0 }
+            if (landed) {
+                lastTarget = null; waitTicks = 0
+                if (posMs < target - TARGET_SLACK_MS) {
+                    approachFrom = posMs
+                    log?.add(posMs, "넷플릭스가 ${PlaybackMath.formatTenths(target - posMs)}초 앞에 도착 · 이어서 재생")
+                }
+            }
             else if (++waitTicks > MAX_WAIT_TICKS) {
                 log?.add(posMs, "이동이 반영되지 않음 (목표 ${PlaybackMath.formatTenths(target)}) · 다시 시도")
                 lastTarget = null; waitTicks = 0
@@ -172,6 +184,9 @@ class RepeatController(
     /** Counted loop over [start, end] (sentence or replay). */
     private inline fun loop(start: Long, end: Long, total: Int?, played: Int, posMs: Long, previousPosMs: Long, countRepeat: () -> Unit): Long? {
         // Far outside the span means the user went elsewhere (even in small steps): let go.
+        val approach = approachFrom
+        if (approach != null && (posMs >= start || posMs < approach - APPROACH_SLACK_MS)) approachFrom = null
+        if (approachFrom != null && posMs < start) return null  // still playing up to the start after an early landing
         if (posMs > end + jumpMs || posMs < start - jumpMs) { release(posMs, "구간 밖"); return null }
         if (posMs < maxOf(end - earlyMs, start + MIN_PLAY_MS)) return null
         // Playing moves ~one tick at a time; a forward leap past the end is the user skipping on.
@@ -189,6 +204,9 @@ class RepeatController(
     private companion object {
         const val MIN_AB_MS = 300L
         const val TARGET_SLACK_MS = 1500L
+        /** How far before the target a seek of ours may land (Netflix keyframes). */
+        const val EARLY_LAND_MS = 6000L
+        const val APPROACH_SLACK_MS = 300L
         const val MAX_WAIT_TICKS = 25
         const val MIN_PLAY_MS = 300L
         const val STEP_LEAP_MS = 1000L
