@@ -75,5 +75,15 @@ export function pickFormat(track: SubtitleTrack): { format: SubtitleFormat; url:
 }
 
 export function availableLearningLanguages(tracks: SubtitleTrack[]): LearningLanguage[] {
-  return (['en', 'ja', 'zh'] as const).filter(lang => pickTrack(tracks, lang) !== null);
+  return (['en', 'ja', 'zh'] as const).filter(lang => {
+    const track = pickTrack(tracks, lang);
+    return track !== null && pickFormat(track) !== null;
+  });
+}
+
+export function extractMovieId(manifest: unknown): number | null {
+  if (!isObj(manifest)) return null;
+  const holder = isObj(manifest.result) ? manifest.result : manifest;
+  const id = Number(holder.movieId);
+  return Number.isFinite(id) && id > 0 ? id : null;
 }

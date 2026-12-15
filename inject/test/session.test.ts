@@ -38,3 +38,10 @@ test('manifest hook survives a throwing callback', () => {
   installManifestHook(() => { throw new Error('boom'); }, fakeJson);
   expect(fakeJson.parse(read('manifest.json')).version).toBe(2);
 });
+test('manifest hook passes the parsed manifest as second argument', () => {
+  const fakeJson = { parse: JSON.parse, stringify: JSON.stringify } as JSON;
+  const ids: unknown[] = [];
+  installManifestHook((_t, manifest) => ids.push((manifest as { result: { movieId: number } }).result.movieId), fakeJson);
+  fakeJson.parse(read('manifest.json'));
+  expect(ids).toEqual([80000001]);
+});

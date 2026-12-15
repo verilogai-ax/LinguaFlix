@@ -60,7 +60,16 @@
     return null;
   }
   function availableLearningLanguages(tracks) {
-    return ["en", "ja", "zh"].filter((lang) => pickTrack(tracks, lang) !== null);
+    return ["en", "ja", "zh"].filter((lang) => {
+      const track = pickTrack(tracks, lang);
+      return track !== null && pickFormat(track) !== null;
+    });
+  }
+  function extractMovieId(manifest) {
+    if (!isObj(manifest)) return null;
+    const holder = isObj(manifest.result) ? manifest.result : manifest;
+    const id = Number(holder.movieId);
+    return Number.isFinite(id) && id > 0 ? id : null;
   }
 
   // src/netflix/manifestHook.ts
@@ -70,7 +79,7 @@
       const result = original(text, reviver);
       try {
         const tracks = extractTracks(result);
-        if (tracks && tracks.length > 0) onTracks(tracks);
+        if (tracks && tracks.length > 0) onTracks(tracks, result);
       } catch {
       }
       return result;
@@ -79,7 +88,8 @@
 
   // src/netflix/player.ts
   function clampSeek(currentMs, deltaMs, durationMs) {
-    return Math.min(Math.max(currentMs + deltaMs, 0), durationMs);
+    const target = Math.max(currentMs + deltaMs, 0);
+    return Number.isFinite(durationMs) && durationMs > 0 ? Math.min(target, durationMs) : target;
   }
   function getPlayer(win = window) {
     try {
@@ -88,7 +98,10 @@
       const ids = videoPlayer.getAllPlayerSessionIds?.() ?? [];
       if (ids.length === 0) return null;
       const p = videoPlayer.getVideoPlayerBySessionId(ids[ids.length - 1]);
-      if (!p) return null;
+      if (!p || typeof p.getCurrentTime !== "function" || typeof p.getDuration !== "function" || typeof p.seek !== "function") {
+        return null;
+      }
+      if (!Number.isFinite(p.getCurrentTime())) return null;
       return {
         currentTimeMs: () => p.getCurrentTime(),
         durationMs: () => p.getDuration(),
@@ -97,6 +110,18 @@
     } catch {
       return null;
     }
+  }
+
+  // src/netflix/watchId.ts
+  function watchIdFromPath(path) {
+    const m = /\/watch\/(\d+)/.exec(path);
+    return m ? Number(m[1]) : null;
+  }
+  function activeManifest(store, path, activeId) {
+    const id = watchIdFromPath(path);
+    if (id === null || id === activeId) return null;
+    const tracks = store.get(id);
+    return tracks ? { id, tracks } : null;
   }
 
   // src/subtitles/parseTtml.ts
@@ -339,6 +364,8 @@
     let overlay = null;
     let learnLang = null;
     let episode = 0;
+    let activeId = null;
+    const manifests = /* @__PURE__ */ new Map();
     const report = () => buildReport(checks, { userAgent: navigator.userAgent, appVersion: APP_VERSION });
     const setCheck = (id, state) => {
       checks[id] = state;
@@ -347,7 +374,10 @@
     async function loadLang(lang, ep) {
       const track = pickTrack(session.tracks, lang);
       const source = track && pickFormat(track);
-      if (!source) return;
+      if (!source) {
+        setCheck("subtitleFetch", { status: "fail", detail: `${lang} \uC790\uB9C9 \uD30C\uC77C \uD615\uC2DD\uC744 \uC9C0\uC6D0\uD558\uC9C0 \uC54A\uC74C` });
+        return;
+      }
       try {
         const res = await fetch(source.url);
         const text = await res.text();
@@ -370,17 +400,41 @@
       if (learnLang) void loadLang(learnLang, episode);
       void loadLang("ko", episode);
     }
-    installManifestHook(onTracks);
+    installManifestHook((tracks, manifest) => {
+      const id = extractMovieId(manifest);
+      if (id !== null) manifests.set(id, tracks);
+      syncActiveManifest();
+      if (activeId === null) {
+        setCheck("manifest", { status: "pending", detail: `\uBC1B\uC740 \uC791\uD488 ID ${[...manifests.keys()].join(",")} / \uD654\uBA74 ${location.pathname}` });
+      }
+    });
+    function syncActiveManifest() {
+      const next = activeManifest(manifests, location.pathname, activeId);
+      if (!next) return;
+      activeId = next.id;
+      onTracks(next.tracks);
+    }
     function onSeek(deltaMs) {
       const player = getPlayer();
       if (!player) {
         setCheck("seek", { status: "fail", detail: "\uD50C\uB808\uC774\uC5B4 API \uC5C6\uC74C" });
         return;
       }
-      const target = clampSeek(player.currentTimeMs(), deltaMs, player.durationMs());
-      player.seekMs(target);
+      let target;
+      try {
+        target = clampSeek(player.currentTimeMs(), deltaMs, player.durationMs());
+        player.seekMs(target);
+      } catch (e) {
+        setCheck("seek", { status: "fail", detail: `\uD50C\uB808\uC774\uC5B4 API \uC624\uB958: ${String(e)}` });
+        return;
+      }
       setTimeout(() => {
-        const now = getPlayer()?.currentTimeMs();
+        let now;
+        try {
+          now = getPlayer()?.currentTimeMs();
+        } catch {
+          now = void 0;
+        }
         const ok = now !== void 0 && Math.abs(now - target) < 1500;
         setCheck("seek", ok ? { status: "ok", detail: `${Math.round(target / 1e3)}\uCD08\uB85C \uC774\uB3D9` } : { status: "fail", detail: `\uBAA9\uD45C ${target}ms, \uC2E4\uC81C ${now ?? "\uC5C6\uC74C"}ms` });
       }, 1e3);
@@ -405,7 +459,12 @@
         if (video && !video.paused && video.currentTime > 0 && checks.playback.status !== "ok") {
           setCheck("playback", { status: "ok" });
         }
-        const timeMs = getPlayer()?.currentTimeMs() ?? (video ? video.currentTime * 1e3 : 0);
+        syncActiveManifest();
+        let timeMs = video ? video.currentTime * 1e3 : 0;
+        try {
+          timeMs = getPlayer()?.currentTimeMs() ?? timeMs;
+        } catch {
+        }
         const missing = session.tracks.length > 0 && (!learnLang || !pickTrack(session.tracks, learnLang));
         const lines = learnLang ? session.linesAt(timeMs, learnLang) : { learn: null, ko: session.linesAt(timeMs, "ko").ko };
         overlay?.showLines(video ? lines.learn : null, video ? lines.ko : null, Boolean(video) && missing);

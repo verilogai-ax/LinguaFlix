@@ -4,8 +4,10 @@ export interface NetflixPlayer {
   seekMs(ms: number): void;
 }
 
+/** Clamps to [0, duration]; an unknown duration (0, NaN) only clamps the lower bound. */
 export function clampSeek(currentMs: number, deltaMs: number, durationMs: number): number {
-  return Math.min(Math.max(currentMs + deltaMs, 0), durationMs);
+  const target = Math.max(currentMs + deltaMs, 0);
+  return Number.isFinite(durationMs) && durationMs > 0 ? Math.min(target, durationMs) : target;
 }
 
 interface NetflixSessionPlayer {
@@ -26,7 +28,10 @@ export function getPlayer(win: Window = window): NetflixPlayer | null {
     const ids: string[] = videoPlayer.getAllPlayerSessionIds?.() ?? [];
     if (ids.length === 0) return null;
     const p: NetflixSessionPlayer | null = videoPlayer.getVideoPlayerBySessionId(ids[ids.length - 1]);
-    if (!p) return null;
+    if (!p || typeof p.getCurrentTime !== 'function' || typeof p.getDuration !== 'function' || typeof p.seek !== 'function') {
+      return null;
+    }
+    if (!Number.isFinite(p.getCurrentTime())) return null; // probe: throws or returns garbage -> unusable
     return {
       currentTimeMs: () => p.getCurrentTime(),
       durationMs: () => p.getDuration(),
