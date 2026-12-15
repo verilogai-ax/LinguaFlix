@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" xmlns:tts="http://www.w3.org/ns/ttml#styling" ttp:tickRate="10000000">
+  <body><div>
+    <p begin="10000000t" end="25000000t">I'm sorry.</p>
+    <p begin="30000000t" end="45000000t"><span style="s1">Wait!</span><br/><span>Don't <span>go</span>.</span></p>
+  </div></body>
+</tt>
