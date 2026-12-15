@@ -74,4 +74,27 @@ class RepeatControllerTest {
         assertNull(r.onTick(1000, 950))
         assertEquals(1000L, r.onTick(1350, 1250))
     }
+    @Test fun tapRepeatUsesSentenceWithSubtitles() { val r = ctl(); r.tapRepeat(3200, 3, 4000); assertEquals(RepeatMode.Sentence(1, 3, 0), r.mode) }
+    @Test fun tapRepeatReplaysWithoutSubtitles() {
+        val r = RepeatController({ null }); r.tapRepeat(10000, 2, 4000); assertEquals(RepeatMode.Replay(6000, 10000, 2, 0), r.mode)
+        assertEquals(6000L, r.onTick(9860, 9760)); r.onTick(6100, 9860)
+        assertEquals(6000L, r.onTick(9860, 9760)); r.onTick(6100, 9860)
+        assertNull(r.onTick(9860, 9760)); assertEquals(RepeatMode.Off, r.mode)
+    }
+    @Test fun replayClampsAtZero() { val r = RepeatController({ null }); r.tapRepeat(2500, 3, 4000); assertEquals(RepeatMode.Replay(0, 2500, 3, 0), r.mode) }
+    @Test fun tapRepeatBeforeFirstSentenceReplays() { val r = ctl(); r.tapRepeat(800, 3, 4000); assertEquals(RepeatMode.Replay(0, 800, 3, 0), r.mode) }
+    @Test fun tapRepeatAgainClears() { val r = ctl(); r.tapRepeat(3200, 3, 4000); r.tapRepeat(3300, 3, 4000); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun replayTooEarlyIgnored() { val r = RepeatController({ null }); r.tapRepeat(200, 3, 4000); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun replayClearedByUserJump() { val r = RepeatController({ null }); r.tapRepeat(10000, null, 4000); assertNull(r.onTick(30000, 10100)); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun nudgeKeepsLimits() {
+        val r = ctl(); r.tapAb(2000, false); r.tapAb(5000, false)
+        r.nudge(Edge.A, -500); r.nudge(Edge.B, 500); assertEquals(RepeatMode.Ab(1500, 5500), r.mode)
+        r.nudge(Edge.A, 9000); assertEquals(RepeatMode.Ab(5200, 5500), r.mode)
+        r.nudge(Edge.A, -99000); assertEquals(RepeatMode.Ab(0, 5500), r.mode)
+    }
+    @Test fun nudgeReplayAndIgnoreElsewhere() {
+        val r = RepeatController({ null }); r.tapRepeat(10000, null, 4000); r.nudge(Edge.B, -500)
+        assertEquals(RepeatMode.Replay(6000, 9500, null, 0), r.mode)
+        val s = ctl(); s.tapRepeat(3200, 3, 4000); s.nudge(Edge.A, -500); assertEquals(RepeatMode.Sentence(1, 3, 0), s.mode)
+    }
 }

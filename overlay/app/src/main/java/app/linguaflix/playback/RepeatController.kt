@@ -9,7 +9,11 @@ sealed interface RepeatMode {
     data class Sentence(val index: Int, val total: Int?, val played: Int) : RepeatMode
     data class AbPending(val aMs: Long) : RepeatMode
     data class Ab(val aMs: Long, val bMs: Long) : RepeatMode
+    /** "방금 N초 다시 듣기": loop [aMs, bMs] like a sentence, used when there is no subtitle. */
+    data class Replay(val aMs: Long, val bMs: Long, val total: Int?, val played: Int) : RepeatMode
 }
+
+enum class Edge { A, B }
 
 /**
  * Decides when to jump back for sentence and A-B repeat. Pure: the service feeds it the
@@ -38,6 +42,30 @@ class RepeatController(
         if (i < 0) return
         clear()
         mode = RepeatMode.Sentence(i, total, 0)
+    }
+
+    /** One button: sentence repeat when a subtitle line has started, else replay the last [replayMs]. */
+    fun tapRepeat(posMs: Long, total: Int?, replayMs: Long) {
+        if (mode is RepeatMode.Sentence || mode is RepeatMode.Replay) { clear(); return }
+        val track = trackProvider()
+        val i = track?.lastStartedIndex(posMs) ?: -1
+        if (i >= 0) { clear(); mode = RepeatMode.Sentence(i, total, 0); return }
+        if (posMs < MIN_AB_MS) return
+        clear()
+        mode = RepeatMode.Replay(maxOf(0, posMs - replayMs), posMs, total, 0)
+    }
+
+    /** Fine-tune a loop edge; keeps A ≥ 0 and B − A ≥ 300ms. Only A-B and replay loops have editable edges. */
+    fun nudge(edge: Edge, deltaMs: Long) {
+        fun bounds(a: Long, b: Long): Pair<Long, Long> = when (edge) {
+            Edge.A -> (a + deltaMs).coerceIn(0, maxOf(0, b - MIN_AB_MS)) to b
+            Edge.B -> a to maxOf(b + deltaMs, a + MIN_AB_MS)
+        }
+        mode = when (val m = mode) {
+            is RepeatMode.Ab -> bounds(m.aMs, m.bMs).let { (a, b) -> m.copy(aMs = a, bMs = b) }
+            is RepeatMode.Replay -> bounds(m.aMs, m.bMs).let { (a, b) -> m.copy(aMs = a, bMs = b) }
+            else -> m
+        }
     }
 
     fun tapAb(posMs: Long, snapToSentence: Boolean) {
@@ -78,20 +106,28 @@ class RepeatController(
             is RepeatMode.Sentence -> {
                 val track = trackProvider() ?: run { clear(); return null }
                 if (m.index >= track.size) { clear(); return null }
-                val start = track.startMs(m.index)
-                val end = track.endMs(m.index)
-                // Far outside the sentence means the user went elsewhere (even in small steps): let go.
-                if (posMs > end + jumpMs || posMs < start - jumpMs) { clear(); return null }
-                if (posMs < maxOf(end - earlyMs, start + MIN_PLAY_MS)) return null
-                // Playing moves ~one tick at a time; a forward leap past the end is the user skipping on.
-                if (posMs - previousPosMs > STEP_LEAP_MS) { clear(); return null }
-                if (m.total != null && m.played >= m.total) { clear(); return null }
+                loop(track.startMs(m.index), track.endMs(m.index), m.total, m.played, posMs, previousPosMs) {
+                    mode = m.copy(played = m.played + 1)
+                }
+            }
+            is RepeatMode.Replay -> loop(m.aMs, m.bMs, m.total, m.played, posMs, previousPosMs) {
                 mode = m.copy(played = m.played + 1)
-                seek(start, posMs)
             }
             is RepeatMode.Ab -> if (posMs >= m.bMs - earlyMs) seek(m.aMs, posMs) else null
             else -> null
         }
+    }
+
+    /** Counted loop over [start, end] (sentence or replay). */
+    private inline fun loop(start: Long, end: Long, total: Int?, played: Int, posMs: Long, previousPosMs: Long, countRepeat: () -> Unit): Long? {
+        // Far outside the span means the user went elsewhere (even in small steps): let go.
+        if (posMs > end + jumpMs || posMs < start - jumpMs) { clear(); return null }
+        if (posMs < maxOf(end - earlyMs, start + MIN_PLAY_MS)) return null
+        // Playing moves ~one tick at a time; a forward leap past the end is the user skipping on.
+        if (posMs - previousPosMs > STEP_LEAP_MS) { clear(); return null }
+        if (total != null && played >= total) { clear(); return null }
+        countRepeat()
+        return seek(start, posMs)
     }
 
     /** Tell the controller about a seek made by our own buttons so it is not taken for a user jump. */
