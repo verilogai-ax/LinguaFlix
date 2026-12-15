@@ -12,7 +12,7 @@ class Settings(context: Context) {
 
     /** null = repeat forever. */
     var repeatTotal: Int?
-        get() = prefs.getInt("repeat_total", 3).takeIf { it > 0 }
+        get() = prefs.getInt("repeat_total", 5).takeIf { it > 0 }
         set(v) = prefs.edit().putInt("repeat_total", v ?: 0).apply()
 
     /** "방금 N초 다시 듣기" length, used when there is no subtitle line. */
