@@ -5,7 +5,7 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "lib": ["ES2020", "DOM"],
-    "types": ["node"],
+    "types": ["node", "vitest/globals"],
     "noEmit": true,
     "skipLibCheck": true
   },

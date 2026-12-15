@@ -6,7 +6,7 @@
     "test": "test"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "tsc -p . && vitest run",
     "build": "node build.mjs"
   },
   "keywords": [],
