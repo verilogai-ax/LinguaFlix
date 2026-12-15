@@ -10,6 +10,9 @@ import android.os.SystemClock
 import app.linguaflix.playback.PlaybackMath
 
 const val NETFLIX_PACKAGE = "com.netflix.mediaclient"
+const val YOUTUBE_PACKAGE = "com.google.android.youtube"
+/** The video apps LinguaFlix works over; the study window hides over every other app. */
+val VIDEO_APPS: Set<String> = setOf(NETFLIX_PACKAGE, YOUTUBE_PACKAGE)
 
 data class SessionSnapshot(
     val found: Boolean,
@@ -19,18 +22,25 @@ data class SessionSnapshot(
     val canSeek: Boolean = false,
     val title: String? = null,
     val permissionMissing: Boolean = false,
+    val app: String? = null,
 )
 
-/** Reads and controls the Netflix app's media session (needs notification access). */
+/** Reads and controls the Netflix or YouTube media session (needs notification access). */
 class NetflixSession(context: Context) {
     private val manager = context.getSystemService(MediaSessionManager::class.java)
     private val listener = ComponentName(context, MediaListener::class.java)
 
     private var permissionMissing = false
 
+    /** The video app on screen (from usage events); its session wins when both apps have one. */
+    var preferred: String? = null
+
     private fun controller(): MediaController? = try {
         permissionMissing = false
-        manager.getActiveSessions(listener).firstOrNull { it.packageName == NETFLIX_PACKAGE }
+        val sessions = manager.getActiveSessions(listener).filter { it.packageName in VIDEO_APPS }
+        sessions.firstOrNull { it.packageName == preferred }
+            ?: sessions.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: sessions.firstOrNull()
     } catch (e: SecurityException) {
         permissionMissing = true
         null
@@ -46,6 +56,7 @@ class NetflixSession(context: Context) {
         val meta = c.metadata
         return SessionSnapshot(
             found = true,
+            app = c.packageName,
             playing = playing,
             positionMs = pos,
             durationMs = meta?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0,

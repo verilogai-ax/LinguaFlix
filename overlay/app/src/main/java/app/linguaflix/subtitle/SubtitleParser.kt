@@ -8,7 +8,8 @@ object SubtitleParser {
     private val stamp = Regex("""^(?:(\d+):)?(\d{1,2}):(\d{2})(?:[.,:](\d{1,3}))?$""")
     private val number = Regex("""^\s*\d+\s*$""")
     private val htmlTag = Regex("<[^>]*>")
-    private val assTag = Regex("""\{\\[^}]*}""")
+    /** "{\\an8}" style tags. Both braces escaped: Android's regex engine (ICU) rejects a bare "}". */
+    private val assTag = Regex("""\{\\[^\}]*\}""")
     private val BOM = Char(0xFEFF)
 
     fun parse(fileName: String, text: String): List<Cue> {

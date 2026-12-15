@@ -47,4 +47,12 @@ object SubtitleImport {
         val looksLikeSubtitle = text.contains("-->") || text.contains("<sami", ignoreCase = true)
         return if (looksLikeSubtitle) Picked("shared.srt", text.toByteArray(Charsets.UTF_8)) else null
     }
+
+    /** The real cause of a failure, e.g. "PatternSyntaxException: …", so a user can send it to us. */
+    fun describe(t: Throwable): String {
+        var root = t
+        while (root.cause != null && root.cause !== root) root = root.cause!!
+        val name = if (root === t) t.javaClass.simpleName else "${t.javaClass.simpleName} ← ${root.javaClass.simpleName}"
+        return listOfNotNull(name, root.message?.take(120)).joinToString(": ")
+    }
 }

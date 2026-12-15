@@ -158,7 +158,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
     private suspend fun finishWith(fileName: String, bytes: ByteArray) {
         val problem = withContext(Dispatchers.IO) {
             runCatching { SubtitleInstaller.install(store, title, settings.learnLang, fileName, bytes) }
-                .getOrElse { "자막 파일을 저장하지 못했어요 (${it.javaClass.simpleName})." }
+                .getOrElse { "자막 파일을 처리하지 못했어요 (${SubtitleImport.describe(it)})." }
         }
         if (problem != null) { message.text = "읽을 수 없는 자막 파일이에요: $problem"; return }
         finish()

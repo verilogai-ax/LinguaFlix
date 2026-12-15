@@ -33,7 +33,7 @@ import app.linguaflix.playback.RepeatLog
 import app.linguaflix.notes.StudyNoteFile
 import app.linguaflix.notes.StudyNotes
 import app.linguaflix.netflix.ForegroundTracker
-import app.linguaflix.netflix.NETFLIX_PACKAGE
+import app.linguaflix.netflix.VIDEO_APPS
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
@@ -79,7 +79,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     private var shownStyle: String? = null
 
     // Netflix on screen? (usage events; without that permission we always show)
-    private val foreground = ForegroundTracker(NETFLIX_PACKAGE)
+    private val foreground = ForegroundTracker(VIDEO_APPS)
     private var usageQueriedTo = 0L
     private var lastUsagePoll = 0L
     private var hiddenForApp = false
@@ -330,7 +330,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
             if (syncPanel != null) closeSync()
             dock.visibility = View.GONE
             notFoundTicks++
-            showMessage(if (s.permissionMissing) "알림 접근을 허용해 주세요 (LinguaFlix 앱에서)" else "넷플릭스에서 영상을 재생하세요")
+            showMessage(if (s.permissionMissing) "알림 접근을 허용해 주세요 (LinguaFlix 앱에서)" else "넷플릭스나 유튜브에서 영상을 재생하세요")
             band.visibility = if (notFoundTicks * TICK_MS < NOT_FOUND_MESSAGE_MS) View.VISIBLE else View.INVISIBLE
             updateTouchability()
             renderStatus()
@@ -519,12 +519,17 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         return ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), packageName) == AppOpsManager.MODE_ALLOWED
     }
 
-    /** True unless usage events say Netflix left the screen (no permission or no event yet → true). */
+    /**
+     * True while Netflix or YouTube is on screen, from usage events (no event yet → true).
+     * Without usage access we can't see the screen: show only while one of them has a media session.
+     */
+    private fun appName(pkg: String?) = if (pkg == app.linguaflix.netflix.YOUTUBE_PACKAGE) "유튜브" else "넷플릭스"
+
     private fun netflixOnScreen(): Boolean {
         val now = System.currentTimeMillis()
+        if (!hasUsageAccessCached(now)) return snapshot.found
         if (now - lastUsagePoll >= USAGE_POLL_MS) {
             lastUsagePoll = now
-            if (!hasUsageAccess()) return true
             val usm = getSystemService(UsageStatsManager::class.java)
             // Overlap the windows: events are recorded a little late. Replaying them gives the same state.
             val from = if (usageQueriedTo == 0L) now - USAGE_LOOKBACK_MS else usageQueriedTo - USAGE_OVERLAP_MS
@@ -538,7 +543,16 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
                 usageQueriedTo = now  // only after a successful query, so a failure doesn't skip events
             }
         }
+        session.preferred = foreground.front
         return foreground.visible(now) != false
+    }
+
+    private var usageAccess = false
+    private var usageAccessCheckedAt = 0L
+
+    private fun hasUsageAccessCached(now: Long): Boolean {
+        if (now - usageAccessCheckedAt >= USAGE_ACCESS_RECHECK_MS) { usageAccessCheckedAt = now; usageAccess = hasUsageAccess() }
+        return usageAccess
     }
 
     override fun dockBack() = back()
@@ -594,9 +608,9 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val lang = Settings.LANGS[settings.learnLang] ?: settings.learnLang
         val tr = track
         val text = when {
-            !s.found -> "● 넷플릭스 연결 안 됨"
-            tr == null -> "● 넷플릭스 연결됨 · ${lang} 자막 없음 · ${PlaybackMath.format(s.positionMs)}"
-            else -> "● 넷플릭스 연결됨 · ${lang} 자막 · 싱크 ${formatOffset(tr.offsetMs)} · ${PlaybackMath.format(s.positionMs)}"
+            !s.found -> "● 넷플릭스·유튜브 연결 안 됨"
+            tr == null -> "● ${appName(s.app)} 연결됨 · ${lang} 자막 없음 · ${PlaybackMath.format(s.positionMs)}"
+            else -> "● ${appName(s.app)} 연결됨 · ${lang} 자막 · 싱크 ${formatOffset(tr.offsetMs)} · ${PlaybackMath.format(s.positionMs)}"
         }
         if (status.text.toString() != text) {
             status.text = android.text.SpannableString(text).apply {
@@ -734,6 +748,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         val log = RepeatLog()
         private const val HOLD_MIN_MS = 300L
         private const val USAGE_POLL_MS = 500L
+        private const val USAGE_ACCESS_RECHECK_MS = 2000L
         private const val USAGE_OVERLAP_MS = 3000L
         private const val USAGE_LOOKBACK_MS = 6 * 60 * 60 * 1000L
         const val ACTION_RELOAD_SUBTITLE = "app.linguaflix.action.RELOAD_SUBTITLE"

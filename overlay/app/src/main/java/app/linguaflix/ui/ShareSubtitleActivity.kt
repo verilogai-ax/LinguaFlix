@@ -70,7 +70,7 @@ class ShareSubtitleActivity : AppCompatActivity() {
                 val picked = uri?.let { SubtitleImport.read(this@ShareSubtitleActivity, it) } ?: SubtitleImport.fromSharedText(sharedText)
                     ?: return@withContext "파일을 열 수 없어요 (20MB 넘는 파일도 못 열어요)."
                 runCatching { SubtitleInstaller.install(TitleStore(this@ShareSubtitleActivity), title, settings.learnLang, picked.name, picked.bytes) }
-                    .getOrElse { "자막 파일을 저장하지 못했어요 (${it.javaClass.simpleName})." }
+                    .getOrElse { "자막 파일을 처리하지 못했어요 (${SubtitleImport.describe(it)})." }
             }
             if (problem != null) { message.text = "읽을 수 없는 자막 파일이에요: $problem"; return@launch }
             if (OverlayService.running) {

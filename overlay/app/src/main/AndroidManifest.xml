@@ -13,6 +13,7 @@
     <!-- Android 11+ package visibility: lets us find and launch the Netflix app. -->
     <queries>
         <package android:name="com.netflix.mediaclient" />
+        <package android:name="com.google.android.youtube" />
     </queries>
 
     <application

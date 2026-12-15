@@ -53,7 +53,7 @@ class MainActivity : AppCompatActivity() {
         fun add(v: View) = column.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(14f) })
 
         add(Ui.title(this, "LinguaFlix", 26f))
-        add(Ui.note(this, "넷플릭스 위에 외국어 자막과 반복 버튼을 띄워 공부해요. 넷플릭스의 한글 자막은 넷플릭스에서 켜 두세요."))
+        add(Ui.note(this, "넷플릭스·유튜브 위에 외국어 자막과 반복 버튼을 띄워 공부해요. 넷플릭스의 한글 자막은 넷플릭스에서 켜 두세요."))
 
         // ① notification access
         notifState = Ui.title(this, "")
@@ -79,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         usageState = Ui.title(this, "")
         add(Ui.card(this).apply {
             addView(Ui.title(this@MainActivity, "③ 사용 정보 접근 (선택)"))
-            addView(Ui.note(this@MainActivity, "넷플릭스가 화면에서 내려가면 학습 창을 숨기고, 다시 보이면 나타나게 해요. 목록에서 LinguaFlix를 찾아 허용하세요. 허용하지 않으면 학습 창이 계속 보여요."))
+            addView(Ui.note(this@MainActivity, "학습 창은 넷플릭스·유튜브 위에서만 보이고, 다른 앱으로 가면 숨어요. 목록에서 LinguaFlix를 찾아 허용하세요. 허용하지 않으면 넷플릭스·유튜브가 재생 정보를 갖고 있는 동안 (다른 앱 위에서도) 보일 수 있어요."))
             addView(usageState)
             addView(Ui.button(this@MainActivity, "사용 정보 접근 설정 열기") {
                 runCatching { startActivity(Intent(AndroidSettings.ACTION_USAGE_ACCESS_SETTINGS)) }

@@ -3,7 +3,7 @@
 새 대화에서 이어 할 때 이 문서와 README.md를 먼저 읽으세요. 사용자와는 한국어로 대화합니다.
 
 ## 현재 상태
-- 앱: `overlay/` (Kotlin, minSdk 30, arm64 전용). 최신 0.3.6 (versionCode 14). main = phase1.1-overlay (작업 브랜치).
+- 앱: `overlay/` (Kotlin, minSdk 30, arm64 전용). 최신 0.3.7 (versionCode 15). main = phase1.1-overlay (작업 브랜치).
 - GitHub: https://github.com/verilogai-ax/LinguaFlix — push 가능. **Release 생성은 세션에서 막힘(403)** → APK·설명 글은 준비해 주고 사용자가 직접 릴리스. README 링크는 releases/latest.
 - 빌드: `cd overlay && ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon -q` (JDK 21, SDK ~/android-sdk, local.properties 필요). 실패 확인: `grep -l "<failure" app/build/test-results/testDebugUnitTest/*.xml`, lint 오류 0 유지.
 - 테스트 122개 (반복 시뮬레이션 PlaybackSimulationTest 포함). Robolectric은 Maven 429로 못 씀. 에뮬레이터 없음(/dev/kvm 없음).
@@ -23,3 +23,5 @@
 - 사용자 확인 대기: v0.3.5에서 다운로드한 .srt가 들어가는지(이전 실패 원인 추정: 파일 이름이 msf:… 로 와서 이름 검사에 걸림 — 0.3.5에서 이름 검사 제거). 보내온 파일 두 개(독일어, 페르시아어)는 정상 SRT였음 → 영어 자막을 받도록 안내함.
 - 남겨 둔 개선: 문서 시간은 자막 파일 기준(싱크 미반영), 반투명 화면에서 잠깐 숨음, 노트 파일 메인 스레드 I/O, 탭 0.3s 이전 무반응.
 - 사용자 선호: 한국어, 짧고 쉬운 설명, 기능 요청 즉시 반영 후 APK 전달, 미리보기 이미지 좋아함.
+- 주의: 안드로이드 정규식(ICU)은 짝 없는 `}`를 거부함(PC 자바는 허용) → AndroidRegexTest가 막음. 의심되면 PyICU로 검사.
+- 0.3.7: VIDEO_APPS = 넷플릭스+유튜브. ForegroundTracker(Set), NetflixSession.preferred = 앞에 있는 앱. 사용 정보 권한 없으면 영상 앱 세션이 있을 때만 표시.
