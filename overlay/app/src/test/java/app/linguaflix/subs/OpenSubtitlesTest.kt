@@ -1,6 +1,7 @@
 package app.linguaflix.subs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,4 +29,9 @@ class OpenSubtitlesTest {
     }
     @Test fun downloadBodyIsJson() = assertEquals("{\"file_id\":11111}", OpenSubtitlesApi.downloadBody(11111))
     @Test fun emptySearchIsEmptyList() = assertEquals(emptyList<SubtitleResult>(), OpenSubtitlesApi.parseSearch("{\"data\":[]}"))
+
+    @Test fun unexpectedResponsesBecomeOpenSubtitlesErrors() {
+        assertThrows(OpenSubtitlesException::class.java) { OpenSubtitlesApi.parseSearch("<html>busy</html>") }
+        assertThrows(OpenSubtitlesException::class.java) { OpenSubtitlesApi.parseDownloadLink("{\"message\":\"quota\"}") }
+    }
 }

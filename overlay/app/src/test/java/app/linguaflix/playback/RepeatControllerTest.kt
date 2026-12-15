@@ -11,8 +11,10 @@ class RepeatControllerTest {
     private fun ctl(): RepeatController { val t = track(); return RepeatController({ t }) }
 
     @Test fun sentenceRepeatsThenReleases() {
-        val r = ctl(); r.toggleSentence(3200, total = 2)
+        val r = ctl(); r.toggleSentence(3200, total = 2)             // play + 2 repeats
         assertEquals(3000L, r.onTick(3860, 3600))
+        assertNull(r.onTick(3100, 3860))
+        assertEquals(3000L, r.onTick(3860, 3700))
         assertNull(r.onTick(3100, 3860))
         assertNull(r.onTick(3900, 3700)); assertEquals(RepeatMode.Off, r.mode)
     }
@@ -35,7 +37,7 @@ class RepeatControllerTest {
     @Test fun failedSeekRetriesAfterGrace() {
         val r = ctl(); r.toggleSentence(3200, null)
         assertEquals(3000L, r.onTick(3860, 3600))
-        repeat(10) { r.onTick(3900, 3880) }                       // Netflix never moved
+        repeat(25) { r.onTick(3900, 3880) }                       // Netflix never moved
         assertEquals(3000L, r.onTick(3920, 3900))
     }
     @Test fun staleReportsDoNotConsumeRepeats() {
@@ -49,5 +51,27 @@ class RepeatControllerTest {
         r.expectSeek(6000, 1500)
         assertNull(r.onTick(1600, 1500))
         assertNull(r.onTick(6000, 1600)); assertEquals(RepeatMode.Ab(1000, 7000), r.mode)
+    }
+    @Test fun oneRepeatReplaysOnce() {
+        val r = ctl(); r.toggleSentence(3200, 1)
+        assertEquals(3000L, r.onTick(3860, 3700)); r.onTick(3100, 3860)
+        assertNull(r.onTick(3900, 3800)); assertEquals(RepeatMode.Off, r.mode)
+    }
+    @Test fun slowSeekIsNotRetriedTooSoon() {
+        val r = ctl(); r.toggleSentence(3200, null)
+        assertEquals(3000L, r.onTick(3860, 3600))
+        repeat(15) { assertNull(r.onTick(3900, 3880)) }
+    }
+    @Test fun farAwayPositionClearsSentenceInsteadOfPullingBack() {
+        val r = ctl(); r.toggleSentence(3200, null)
+        var p = 3200L
+        while (p < 9000) { assertNull(r.onTick(p + 1500, p)); p += 1500; if (r.mode == RepeatMode.Off) break }
+        assertEquals(RepeatMode.Off, r.mode)
+    }
+    @Test fun tinyCueStillPlaysBeforeRepeating() {
+        val t = CueTrack(listOf(Cue(1000, 1100, "a"))); val r = RepeatController({ t })
+        r.toggleSentence(1000, null)
+        assertNull(r.onTick(1000, 950))
+        assertEquals(1000L, r.onTick(1350, 1250))
     }
 }

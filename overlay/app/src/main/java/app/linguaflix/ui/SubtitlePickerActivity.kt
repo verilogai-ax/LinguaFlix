@@ -88,6 +88,10 @@ class SubtitlePickerActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         scope.cancel()
+        // Brings the band back (and reloads this title's subtitle, if one was picked).
+        if (isFinishing && OverlayService.running) {
+            startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_RELOAD_SUBTITLE))
+        }
         super.onDestroy()
     }
 
@@ -152,9 +156,8 @@ class SubtitlePickerActivity : AppCompatActivity() {
     }
 
     private suspend fun finishWith(fileName: String, bytes: ByteArray) {
-        val ok = withContext(Dispatchers.IO) { SubtitleInstaller.install(store, title, settings.learnLang, fileName, bytes) }
+        val ok = withContext(Dispatchers.IO) { runCatching { SubtitleInstaller.install(store, title, settings.learnLang, fileName, bytes) }.getOrDefault(false) }
         if (!ok) { message.text = "읽을 수 없는 자막 파일이에요. 다른 자막을 골라 주세요."; return }
-        startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_RELOAD_SUBTITLE))
         finish()
     }
 }

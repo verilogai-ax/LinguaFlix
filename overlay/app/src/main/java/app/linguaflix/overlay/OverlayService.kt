@@ -28,7 +28,6 @@ import app.linguaflix.overlay.Glass.dp
 import app.linguaflix.playback.PlaybackMath
 import app.linguaflix.playback.RepeatController
 import app.linguaflix.playback.RepeatMode
-import app.linguaflix.subs.OpenSubtitlesClient
 import app.linguaflix.subtitle.CueTrack
 import app.linguaflix.ui.Settings
 import kotlinx.coroutines.CoroutineScope
@@ -52,11 +51,17 @@ class OverlayService : Service(), GlassBandView.Actions {
     private lateinit var status: TextView
     private lateinit var bandParams: WindowManager.LayoutParams
     private lateinit var statusParams: WindowManager.LayoutParams
+    private lateinit var handle: TextView
+    private lateinit var handleParams: WindowManager.LayoutParams
+    private var bandTouchable: Boolean? = null
+    private var notFoundTicks = 0
+    private var shownSeekStep = 0L
+    /** While the subtitle picker is up, keep the band off it (until a subtitle arrives or time runs out). */
+    private var pickerOpenUntil = 0L
 
     private var track: CueTrack? = null
     private val repeat = RepeatController({ track })
     private var title: String? = null
-    private var subtitleNote: String? = null
     private var loadJob: Job? = null
     private var snapshot = SessionSnapshot(found = false)
     private var previousPos: Long? = null
@@ -70,12 +75,15 @@ class OverlayService : Service(), GlassBandView.Actions {
         }
     }
     private val autoHide = Runnable { if (syncPanel == null) setControlsVisible(false) }
+    private val PROMPT = "자막 고르기 ▸"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         startAsForeground()
+        if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return }
+        running = true
         wm = getSystemService(WindowManager::class.java)
         session = NetflixSession(this)
         settings = Settings(this)
@@ -87,16 +95,18 @@ class OverlayService : Service(), GlassBandView.Actions {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopSelf()
-            ACTION_RELOAD_SUBTITLE -> { title = null; subtitleNote = null }
+            ACTION_RELOAD_SUBTITLE -> { title = null; pickerOpenUntil = 0 }
         }
         return START_NOT_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
         if (::band.isInitialized) runCatching { wm.removeView(band) }
         if (::status.isInitialized) runCatching { wm.removeView(status) }
+        if (::handle.isInitialized) runCatching { wm.removeView(handle) }
         super.onDestroy()
     }
 
@@ -126,7 +136,7 @@ class OverlayService : Service(), GlassBandView.Actions {
     }
 
     private fun overlayParams(touchable: Boolean) = WindowManager.LayoutParams(
-        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -135,15 +145,19 @@ class OverlayService : Service(), GlassBandView.Actions {
             (if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE),
         PixelFormat.TRANSLUCENT,
     ).apply {
+        // Android 12+ only lets touches pass through another app's overlay if it is at most 80% opaque.
+        if (!touchable) alpha = PASS_THROUGH_ALPHA
         layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         fitInsetsTypes = 0
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun addWindows() {
-        band = GlassBandView(this, this).apply { gravity = Gravity.CENTER }
-        band.setSeekStep(settings.seekStepMs)
-        bandParams = overlayParams(touchable = true).apply { gravity = Gravity.BOTTOM or Gravity.START }
+        band = GlassBandView(this, this)
+        bandParams = overlayParams(touchable = false).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL }
+        band.setOnClickListener { if (track == null && snapshot.found) openPicker() else setControlsVisible(false) }
+        band.subtitle.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (bottom - top != oldBottom - oldTop) relayout() }
+
         status = TextView(this).apply {
             setTextColor(Glass.MUTED); textSize = 13f
             setPadding(dp(24f), dp(20f), dp(24f), dp(8f))
@@ -151,9 +165,24 @@ class OverlayService : Service(), GlassBandView.Actions {
             visibility = View.GONE
         }
         statusParams = overlayParams(touchable = false).apply { gravity = Gravity.TOP or Gravity.START }
-        band.setOnTouchListener(BandTouch())
-        wm.addView(status, statusParams)
-        wm.addView(band, bandParams)
+
+        // Small handle: the only always-touchable spot. Tap = controls, drag = move the band.
+        handle = TextView(this).apply {
+            text = "⋯"; setTextColor(Glass.TEXT); textSize = 20f; gravity = Gravity.CENTER
+            background = Glass.capsule(this@OverlayService, 22f)
+            contentDescription = "학습 버튼 보이기"
+            visibility = View.GONE
+        }
+        handleParams = overlayParams(touchable = true).apply {
+            width = dp(44f); height = dp(44f); gravity = Gravity.BOTTOM or Gravity.END; x = dp(16f)
+        }
+        handle.setOnTouchListener(HandleTouch())
+
+        runCatching {
+            wm.addView(status, statusParams)
+            wm.addView(band, bandParams)
+            wm.addView(handle, handleParams)
+        }.onFailure { stopSelf(); return }
         relayout()
     }
 
@@ -161,15 +190,30 @@ class OverlayService : Service(), GlassBandView.Actions {
     private fun offsetKey(): String = if (screen().width() > screen().height()) "band_offset_land" else "band_offset_port"
     private fun prefs() = getSharedPreferences("band", Context.MODE_PRIVATE)
 
+    /** Centres the subtitle in the band area (letterbox or video bottom); controls grow the window upward. */
     private fun relayout(userOffset: Int = prefs().getInt(offsetKey(), 0)) {
+        if (!::band.isInitialized) return
         val s = screen()
         val b = BandLayout.compute(s.width(), s.height(), dp(MIN_BAND_DP), userOffset)
-        band.minimumHeight = b.height
-        bandParams.y = s.height() - (b.top + b.height)
+        val below = s.height() - (b.top + b.height)
+        band.subtitle.maxWidth = (s.width() * 0.9).toInt()
+        val textBlock = band.subtitle.height + band.paddingTop + band.paddingBottom
+        val y = below + maxOf(0, (b.height - textBlock) / 2)
+        val handleY = below + maxOf(0, (b.height - dp(44f)) / 2)
+        if (bandParams.y != y) { bandParams.y = y; runCatching { wm.updateViewLayout(band, bandParams) } }
+        if (handleParams.y != handleY) { handleParams.y = handleY; runCatching { wm.updateViewLayout(handle, handleParams) } }
+    }
+
+    private fun setBandTouchable(on: Boolean) {
+        if (bandTouchable == on) return
+        bandTouchable = on
+        val notTouchable = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        bandParams.flags = if (on) bandParams.flags and notTouchable.inv() else bandParams.flags or notTouchable
+        bandParams.alpha = if (on) 1f else PASS_THROUGH_ALPHA
         runCatching { wm.updateViewLayout(band, bandParams) }
     }
 
-    private inner class BandTouch : View.OnTouchListener {
+    private inner class HandleTouch : View.OnTouchListener {
         private val slop = ViewConfiguration.get(this@OverlayService).scaledTouchSlop
         private var downY = 0f
         private var startOffset = 0
@@ -202,6 +246,7 @@ class OverlayService : Service(), GlassBandView.Actions {
     private fun setControlsVisible(show: Boolean) {
         controlsShown = show
         handler.removeCallbacks(autoHide)
+        updateTouchability()
         for (v in listOf(band.controls, status)) {
             v.animate().cancel()
             if (show) {
@@ -214,6 +259,11 @@ class OverlayService : Service(), GlassBandView.Actions {
         if (show) handler.postDelayed(autoHide, AUTO_HIDE_MS)
     }
 
+    /** The band takes touches only while its buttons are out, or while it offers "자막 고르기". */
+    private fun updateTouchability() = setBandTouchable(
+        band.visibility == View.VISIBLE && (controlsShown || syncPanel != null || (snapshot.found && track == null)),
+    )
+
     private fun touched() { if (controlsShown) { handler.removeCallbacks(autoHide); handler.postDelayed(autoHide, AUTO_HIDE_MS) } }
 
     // ---- playback loop ----
@@ -222,11 +272,23 @@ class OverlayService : Service(), GlassBandView.Actions {
         val s = session.snapshot()
         snapshot = s
         if (!s.found) {
+            // Out of Netflix: get out of the way of whatever app is in front.
             previousPos = null
+            if (controlsShown) setControlsVisible(false)
+            if (syncPanel != null) closeSync()
+            handle.visibility = View.GONE
+            notFoundTicks++
             showMessage(if (s.permissionMissing) "알림 접근을 허용해 주세요 (LinguaFlix 앱에서)" else "넷플릭스에서 영상을 재생하세요")
+            band.visibility = if (notFoundTicks * TICK_MS < NOT_FOUND_MESSAGE_MS) View.VISIBLE else View.INVISIBLE
+            updateTouchability()
             renderStatus()
             return
         }
+        notFoundTicks = 0
+        val pickerUp = android.os.SystemClock.uptimeMillis() < pickerOpenUntil
+        band.visibility = if (pickerUp) View.INVISIBLE else View.VISIBLE
+        handle.visibility = if (pickerUp) View.GONE else View.VISIBLE
+        if (settings.seekStepMs != shownSeekStep) { shownSeekStep = settings.seekStepMs; band.setSeekStep(shownSeekStep) }
         val t = s.title ?: UNTITLED
         if (t != title) loadTitle(t)
 
@@ -236,13 +298,14 @@ class OverlayService : Service(), GlassBandView.Actions {
 
         val tr = track
         when {
-            tr == null -> showMessage(subtitleNote ?: "⚙에서 자막을 골라 주세요")
+            tr == null -> showMessage(if (loadJob?.isActive == true) "자막 불러오는 중…" else PROMPT)
             else -> {
                 val i = tr.indexAt(pos)
                 showSubtitle(if (i >= 0) tr.cue(i).text else "")
             }
         }
         band.setRepeat(repeat.mode)
+        updateTouchability()
         renderStatus()
     }
 
@@ -254,7 +317,7 @@ class OverlayService : Service(), GlassBandView.Actions {
 
     private fun showMessage(text: String) {
         band.subtitle.textSize = 16f
-        band.subtitle.setTextColor(Glass.MUTED)
+        band.subtitle.setTextColor(if (text == PROMPT) Glass.TEXT else Glass.MUTED)
         if (band.subtitle.text.toString() != text) band.subtitle.text = text
     }
 
@@ -283,37 +346,14 @@ class OverlayService : Service(), GlassBandView.Actions {
     private fun loadTitle(newTitle: String) {
         title = newTitle
         track = null
-        subtitleNote = null
         repeat.clear()
         loadJob?.cancel()
         loadJob = scope.launch {
-            val lang = settings.learnLang
-            val state = store.load(newTitle)
-            val bytes = state?.let { withContext(Dispatchers.IO) { store.readSubtitle(it) } }
-            if (state != null && bytes != null) {
-                val cues = withContext(Dispatchers.Default) { SubtitleInstaller.parse(state.subtitleFile ?: "", bytes, state.lang) }
-                track = CueTrack(cues, state.offsetMs)
-                return@launch
-            }
-            autoFetch(newTitle, lang)
-        }
-    }
-
-    /** No subtitle saved yet: take the most downloaded OpenSubtitles match, if a key is set. */
-    private suspend fun autoFetch(forTitle: String, lang: String) {
-        val key = settings.apiKey
-        if (key == null || forTitle == UNTITLED) return
-        subtitleNote = "자막 자동 검색 중…"
-        try {
-            val client = OpenSubtitlesClient(key)
-            val best = client.search(forTitle, lang).firstOrNull()
-            if (best == null) { subtitleNote = "자막을 찾지 못했어요 · ⚙ → 자막 바꾸기"; return }
-            val bytes = client.download(best.fileId)
-            val ok = withContext(Dispatchers.IO) { SubtitleInstaller.install(store, forTitle, lang, best.fileName, bytes) }
-            if (!ok) { subtitleNote = "읽을 수 없는 자막 파일이에요 · ⚙ → 자막 바꾸기"; return }
-            if (title == forTitle) { title = null } // reload from storage on the next tick
-        } catch (e: app.linguaflix.subs.OpenSubtitlesException) {
-            subtitleNote = app.linguaflix.subs.OpenSubtitlesApi.describeError(e.httpCode, hasKey = true)
+            val state = store.load(newTitle) ?: return@launch
+            val cues = withContext(Dispatchers.IO) {
+                runCatching { store.readSubtitle(state)?.let { SubtitleInstaller.parse(state.subtitleFile ?: "", it, state.lang) } }.getOrNull()
+            } ?: return@launch
+            if (title == newTitle) track = CueTrack(cues, state.offsetMs)
         }
     }
 
@@ -374,11 +414,13 @@ class OverlayService : Service(), GlassBandView.Actions {
         panel.setOffset(track?.offsetMs ?: 0)
         syncPanel = panel
         band.syncPanel = panel
+        updateTouchability()
     }
 
     private fun closeSync() {
         syncPanel = null
         band.syncPanel = null
+        updateTouchability()
         touched()
         if (controlsShown) handler.postDelayed(autoHide, AUTO_HIDE_MS)
     }
@@ -390,7 +432,13 @@ class OverlayService : Service(), GlassBandView.Actions {
         title?.let { store.saveOffset(it, ms) }
     }
 
+    /** Search happens in the picker (it searches by itself when opened); the user picks the file. */
     private fun openPicker() {
+        setControlsVisible(false)
+        pickerOpenUntil = android.os.SystemClock.uptimeMillis() + PICKER_GRACE_MS
+        band.visibility = View.INVISIBLE
+        handle.visibility = View.GONE
+        updateTouchability()
         val intent = Intent().setClassName(this, PICKER_CLASS)
             .putExtra(EXTRA_TITLE, title ?: snapshot.title ?: "")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -402,6 +450,11 @@ class OverlayService : Service(), GlassBandView.Actions {
         const val ACTION_STOP = "app.linguaflix.action.STOP"
         const val EXTRA_TITLE = "title"
         const val UNTITLED = "untitled"
+        @Volatile var running = false
+            private set
+        private const val PASS_THROUGH_ALPHA = 0.8f
+        private const val NOT_FOUND_MESSAGE_MS = 5000L
+        private const val PICKER_GRACE_MS = 60_000L
         private const val PICKER_CLASS = "app.linguaflix.ui.SubtitlePickerActivity"
         private const val CHANNEL = "overlay"
         private const val TICK_MS = 100L

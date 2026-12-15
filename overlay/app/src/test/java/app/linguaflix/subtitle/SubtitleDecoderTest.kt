@@ -17,4 +17,11 @@ class SubtitleDecoderTest {
         assertEquals("Hi", SubtitleDecoder.decode(byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "Hi".toByteArray(Charsets.UTF_16LE), "en"))
 
     @Test fun plainUtf8Passes() = assertEquals("café", SubtitleDecoder.decode("café".toByteArray(), "en"))
+
+    @Test fun big5IsNotMistakenForGb18030() =
+        assertEquals("我們今天要去學校，這個很好。", SubtitleDecoder.decode("我們今天要去學校，這個很好。".toByteArray(charset("Big5")), "zh"))
+    @Test fun windows31jKeepsCircledNumbers() =
+        assertEquals("①あの人は来ない～", SubtitleDecoder.decode("①あの人は来ない～".toByteArray(charset("windows-31j")), "ja"))
+    @Test fun eucJpIsNotReadAsHalfwidthKatakana() =
+        assertEquals("今日はいい天気ですね。", SubtitleDecoder.decode("今日はいい天気ですね。".toByteArray(charset("EUC-JP")), "ja"))
 }

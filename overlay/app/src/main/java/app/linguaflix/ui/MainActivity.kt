@@ -105,7 +105,7 @@ class MainActivity : AppCompatActivity() {
 
         add(Ui.button(this, "학습 시작", primary = true) { start() })
         add(Ui.button(this, "학습 창 끄기") {
-            startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_STOP))
+            if (OverlayService.running) startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_STOP))
         })
 
         setContentView(ScrollView(this).apply { setBackgroundColor(Ui.BG); addView(column) })

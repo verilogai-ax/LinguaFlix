@@ -11,13 +11,28 @@ object SubtitleDecoder {
         bomCharset(bytes)?.let { (charset, skip) -> return String(bytes, skip, bytes.size - skip, charset) }
         strict(bytes, Charsets.UTF_8)?.let { return it }
         val fallbacks = when (lang) {
-            "ja" -> listOf("Shift_JIS", "EUC-JP")
+            "ja" -> listOf("windows-31j", "Shift_JIS", "EUC-JP")
             "zh" -> listOf("GB18030", "Big5")
             else -> listOf("windows-1252")
-        }
-        for (name in fallbacks) strict(bytes, Charset.forName(name))?.let { return it }
-        return String(bytes, Charset.forName(fallbacks.first()))
+        }.filter { Charset.isSupported(it) }.map { Charset.forName(it) }
+        // Several legacy encodings accept each other's bytes (GB18030 reads Big5, Shift_JIS reads
+        // EUC-JP as half-width katakana), so take the reading with the most everyday characters.
+        val readings = fallbacks.mapNotNull { strict(bytes, it) }
+        return readings.maxByOrNull(::score) ?: String(bytes, fallbacks.first())
     }
+
+    private fun score(text: String): Int = text.count { it in COMMON || it in '\u3041'..'\u309F' }
+
+    /** Very frequent Chinese/Japanese characters, simplified and traditional forms. */
+    private val COMMON: Set<Char> = (
+        "的一是不了人我在有他这這个個们們来來到时時大地为為子中你说說生国國年着著就那和要她出也得里裡后後" +
+            "自以会會家可下而过過天去能对對小多然于於心学學么麼之都好看起发發当當没沒成只如事把还還用第样樣" +
+            "道想作种種开開美总總从從无無情己面最女但现現前些所同日手又行意动動方期它头頭经經长長儿兒回位分" +
+            "爱愛老因很给給名法间間知世什两兩次使身者被高已亲親其进進此话話常与與活正感见見明问問力理点點" +
+            "文几幾定本公特做外孩相西果走将將月十实實向声聲车車全信重三机機工物气氣每并並别別真打太新比才" +
+            "再书書部水像眼等体體加电電主界门門利海受听聽表少先口由死安写寫性马馬光白或住难難望教命花结結" +
+            "乐樂色吗嗎吧呢啊今校气氣私人日本語言今何見行来時間"
+        ).toSet()
 
     private fun bomCharset(b: ByteArray): Pair<Charset, Int>? = when {
         b.size >= 3 && b[0] == 0xEF.toByte() && b[1] == 0xBB.toByte() && b[2] == 0xBF.toByte() -> Charsets.UTF_8 to 3

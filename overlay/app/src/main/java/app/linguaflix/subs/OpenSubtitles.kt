@@ -22,7 +22,9 @@ object OpenSubtitlesApi {
         return "$BASE/subtitles?languages=${languageCodes[lang] ?: lang}&query=$q"
     }
 
-    fun parseSearch(json: String): List<SubtitleResult> {
+    fun parseSearch(json: String): List<SubtitleResult> = parsing { parseSearchJson(json) }
+
+    private fun parseSearchJson(json: String): List<SubtitleResult> {
         val data = JSONObject(json).optJSONArray("data") ?: return emptyList()
         val results = mutableListOf<SubtitleResult>()
         for (i in 0 until data.length()) {
@@ -41,7 +43,16 @@ object OpenSubtitlesApi {
 
     fun downloadBody(fileId: Long): String = JSONObject().put("file_id", fileId).toString()
 
-    fun parseDownloadLink(json: String): String = JSONObject(json).getString("link")
+    fun parseDownloadLink(json: String): String = parsing { JSONObject(json).getString("link") }
+
+    /** A 200 answer that is not the JSON we expect is a server problem, not a crash. */
+    private fun <T> parsing(block: () -> T): T = try {
+        block()
+    } catch (e: org.json.JSONException) {
+        throw OpenSubtitlesException(UNEXPECTED_RESPONSE)
+    }
+
+    const val UNEXPECTED_RESPONSE = -1
 
     fun describeError(httpCode: Int?, hasKey: Boolean): String = when {
         !hasKey -> "자동 검색을 쓰려면 설정에서 OpenSubtitles API 키를 넣어 주세요. 지금은 파일에서 선택할 수 있어요."

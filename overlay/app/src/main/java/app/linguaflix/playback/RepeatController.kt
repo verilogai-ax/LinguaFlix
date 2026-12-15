@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 sealed interface RepeatMode {
     data object Off : RepeatMode
-    /** [total] null = repeat forever; [played] = repeats already done. */
+    /** [total] = repeats after the first play (null = forever); [played] = repeats already done. */
     data class Sentence(val index: Int, val total: Int?, val played: Int) : RepeatMode
     data class AbPending(val aMs: Long) : RepeatMode
     data class Ab(val aMs: Long, val bMs: Long) : RepeatMode
@@ -78,11 +78,16 @@ class RepeatController(
             is RepeatMode.Sentence -> {
                 val track = trackProvider() ?: run { clear(); return null }
                 if (m.index >= track.size) { clear(); return null }
-                if (posMs < track.endMs(m.index) - earlyMs) return null
-                val played = m.played + 1
-                if (m.total != null && played >= m.total) { clear(); return null }
-                mode = m.copy(played = played)
-                seek(track.startMs(m.index), posMs)
+                val start = track.startMs(m.index)
+                val end = track.endMs(m.index)
+                // Far outside the sentence means the user went elsewhere (even in small steps): let go.
+                if (posMs > end + jumpMs || posMs < start - jumpMs) { clear(); return null }
+                if (posMs < maxOf(end - earlyMs, start + MIN_PLAY_MS)) return null
+                // Playing moves ~one tick at a time; a forward leap past the end is the user skipping on.
+                if (posMs - previousPosMs > STEP_LEAP_MS) { clear(); return null }
+                if (m.total != null && m.played >= m.total) { clear(); return null }
+                mode = m.copy(played = m.played + 1)
+                seek(start, posMs)
             }
             is RepeatMode.Ab -> if (posMs >= m.bMs - earlyMs) seek(m.aMs, posMs) else null
             else -> null
@@ -97,6 +102,8 @@ class RepeatController(
     private companion object {
         const val MIN_AB_MS = 300L
         const val TARGET_SLACK_MS = 1500L
-        const val MAX_WAIT_TICKS = 10
+        const val MAX_WAIT_TICKS = 25
+        const val MIN_PLAY_MS = 300L
+        const val STEP_LEAP_MS = 1000L
     }
 }

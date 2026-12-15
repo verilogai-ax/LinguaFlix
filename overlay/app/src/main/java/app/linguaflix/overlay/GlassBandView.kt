@@ -58,7 +58,7 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
         setPadding(context.dp(24f), context.dp(8f), context.dp(24f), context.dp(14f))
-        addView(subtitle, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(subtitle, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(controls, LayoutParams(LayoutParams.WRAP_CONTENT, context.dp(56f)).apply { topMargin = context.dp(14f) })
 
         controls.addView(iconButton(R.drawable.ic_prev_sentence, "이전 문장") { actions.previousSentence() })
@@ -83,7 +83,7 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
 
     fun setRepeat(mode: RepeatMode) {
         val sentence = mode as? RepeatMode.Sentence
-        repeatButton.text = sentence?.let { "${minOf(it.played + 1, it.total ?: Int.MAX_VALUE)}/${it.total ?: "∞"}" } ?: ""
+        repeatButton.text = sentence?.let { "${it.played}/${it.total ?: "∞"}" } ?: ""
         repeatButton.background = if (sentence != null) Glass.pill(context, Glass.ACCENT) else null
         abButton.text = if (mode is RepeatMode.AbPending) "A…" else "A–B"
         abButton.background = when (mode) {
