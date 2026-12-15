@@ -613,6 +613,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         // Count a loop that was running (collected under the old title and cue) before switching.
         repeat.release(previousPos ?: snapshot.positionMs, reason)
         loadedTitle = newTitle
+        if (newTitle != UNTITLED) settings.lastTitle = newTitle
         repeat.clear()
         title = newTitle
         track = null

@@ -48,6 +48,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("replay_hint_shown", false)
         set(v) = prefs.edit().putBoolean("replay_hint_shown", v).apply()
 
+    /** The Netflix title the study window last loaded; a shared subtitle file goes to this title. */
+    var lastTitle: String?
+        get() = prefs.getString("last_title", null)?.takeIf { it.isNotBlank() }
+        set(v) = prefs.edit().putString("last_title", v).apply()
+
     var apiKey: String?
         get() = prefs.getString("os_api_key", null)?.takeIf { it.isNotBlank() }
         set(v) = prefs.edit().putString("os_api_key", v?.trim()).apply()

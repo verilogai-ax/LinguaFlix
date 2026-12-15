@@ -3,7 +3,6 @@ package app.linguaflix.ui
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
@@ -11,7 +10,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import app.linguaflix.data.SubtitleInstaller
 import app.linguaflix.data.TitleStore
@@ -39,7 +37,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
     private lateinit var progress: ProgressBar
     private lateinit var results: LinearLayout
 
-    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::installFromFile) }
+    private val pickFile = registerForActivityResult(SubtitleImport.OpenInDownloads()) { uri -> uri?.let(::installFromFile) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +63,7 @@ class SubtitlePickerActivity : AppCompatActivity() {
             setPadding(dp(20f), dp(18f), dp(20f), dp(18f))
             addView(Ui.title(this@SubtitlePickerActivity, "$lang 자막 고르기", 18f))
             addView(Ui.note(this@SubtitlePickerActivity, "영어 제목 + S01E01로 검색하면 잘 찾아져요 (예: The Glory S01E03)"))
+            addView(Ui.note(this@SubtitlePickerActivity, "받은 파일은 '파일에서 선택'(다운로드 폴더가 바로 열려요), 또는 내 파일·브라우저에서 공유 → LinguaFlix"))
             addView(query)
             addView(LinearLayout(this@SubtitlePickerActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -149,13 +148,10 @@ class SubtitlePickerActivity : AppCompatActivity() {
     }
 
     private fun installFromFile(uri: Uri) {
-        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst()) c.getString(0) else null
-        } ?: uri.lastPathSegment ?: ""
         scope.launch {
-            val bytes = withContext(Dispatchers.IO) { runCatching { contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull() }
-            if (bytes == null) { message.text = "파일을 열 수 없어요."; return@launch }
-            finishWith(name, bytes)
+            val picked = withContext(Dispatchers.IO) { SubtitleImport.read(this@SubtitlePickerActivity, uri) }
+            if (picked == null) { message.text = "파일을 열 수 없어요 (20MB 넘는 파일도 못 열어요)."; return@launch }
+            finishWith(picked.name, picked.bytes)
         }
     }
 

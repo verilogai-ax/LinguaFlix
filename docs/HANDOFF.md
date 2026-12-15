@@ -3,7 +3,7 @@
 새 대화에서 이어 할 때 이 문서와 README.md를 먼저 읽으세요. 사용자와는 한국어로 대화합니다.
 
 ## 현재 상태
-- 앱: `overlay/` (Kotlin, minSdk 30, arm64 전용). 최신 0.3.5 (versionCode 13). main = phase1.1-overlay (작업 브랜치).
+- 앱: `overlay/` (Kotlin, minSdk 30, arm64 전용). 최신 0.3.6 (versionCode 14). main = phase1.1-overlay (작업 브랜치).
 - GitHub: https://github.com/verilogai-ax/LinguaFlix — push 가능. **Release 생성은 세션에서 막힘(403)** → APK·설명 글은 준비해 주고 사용자가 직접 릴리스. README 링크는 releases/latest.
 - 빌드: `cd overlay && ./gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon -q` (JDK 21, SDK ~/android-sdk, local.properties 필요). 실패 확인: `grep -l "<failure" app/build/test-results/testDebugUnitTest/*.xml`, lint 오류 0 유지.
 - 테스트 122개 (반복 시뮬레이션 PlaybackSimulationTest 포함). Robolectric은 Maven 429로 못 씀. 에뮬레이터 없음(/dev/kvm 없음).
@@ -16,6 +16,7 @@
 - 5번 반복 문장: `notes/StudyNotes`(누적, 원본 cue 시간 키), `DocxWriter`, 파일 files/study_notes.tsv. 합계 ≥5만 내보내기.
 - 넷플릭스 화면 여부: `netflix/ForegroundTracker` (넷플릭스의 마지막 RESUMED/PAUSED, STOPPED 무시, 기기 종료/시작 초기화), UsageStats 0.5s 폴링 + 3s 겹침.
 - 자막 파일: `subtitle/SubtitleFile` (ZIP/GZ, SMI, HTML·ASS 감지, 이유 메시지), 줄 단위 SRT/VTT 파서, BOM 없는 UTF-16.
+- 자막 넣기: SubtitlePickerActivity(검색·다운로드 폴더에서 열리는 파일 선택), ShareSubtitleActivity(공유/열기 → Settings.lastTitle 작품에 넣기).
 - 화면: 버튼 줄(StudyDock)은 자막 아래 가운데: 이전 문장·5초 뒤로·반복(×5)·5초 앞으로·다음 문장 | A–B·한·⋯.
 
 ## 진행 중 / 다음

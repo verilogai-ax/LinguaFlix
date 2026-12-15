@@ -35,6 +35,35 @@
             android:taskAffinity=""
             android:theme="@style/Theme.AppCompat.Dialog" />
 
+        <!-- "공유 → LinguaFlix" / "LinguaFlix로 열기" on a downloaded subtitle file. -->
+        <activity
+            android:name=".ui.ShareSubtitleActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="LinguaFlix 자막 넣기"
+            android:theme="@style/Theme.AppCompat.Dialog">
+            <intent-filter android:label="LinguaFlix 자막 넣기">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/*" />
+            </intent-filter>
+            <intent-filter android:label="LinguaFlix 자막 넣기">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="application/x-srt" />
+                <data android:mimeType="text/srt" />
+                <data android:mimeType="text/x-srt" />
+                <data android:mimeType="text/vtt" />
+                <data android:mimeType="application/smil" />
+            </intent-filter>
+        </activity>
+
         <!-- Needed only so Android lets us read other apps' media sessions (playback position). -->
         <service
             android:name=".netflix.MediaListener"
