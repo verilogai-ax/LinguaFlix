@@ -1,0 +1,47 @@
+package app.linguaflix.playback
+
+import app.linguaflix.subtitle.Cue
+import app.linguaflix.subtitle.CueTrack
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RepeatControllerTest {
+    private fun track() = CueTrack(listOf(Cue(1000, 2000, "a"), Cue(3000, 4000, "b"), Cue(6000, 7000, "c")))
+    private fun ctl(): RepeatController { val t = track(); return RepeatController({ t }) }
+
+    @Test fun sentenceRepeatsThenReleases() {
+        val r = ctl(); r.toggleSentence(3200, total = 2)
+        assertEquals(3000L, r.onTick(3860, 3600))
+        assertNull(r.onTick(3100, 3860))
+        assertNull(r.onTick(3900, 3700)); assertEquals(RepeatMode.Off, r.mode)
+    }
+    @Test fun infiniteSentenceKeepsRepeating() { val r = ctl(); r.toggleSentence(1500, null); repeat(5) { assertEquals(1000L, r.onTick(1900, 1700)); r.onTick(1050, 1900) } }
+    @Test fun sentenceFromGapUsesPreviousSentence() { val r = ctl(); r.toggleSentence(5000, 3); assertEquals(RepeatMode.Sentence(1, 3, 0), r.mode) }
+    @Test fun userJumpClearsRepeat() { val r = ctl(); r.toggleSentence(3200, null); assertNull(r.onTick(9000, 3300)); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun ourOwnLongAbJumpIsNotUserJump() {
+        val r = ctl(); r.tapAb(1500, true); r.tapAb(6500, true)
+        assertEquals(1000L, r.onTick(6860, 6700))
+        assertNull(r.onTick(6900, 6860))
+        assertNull(r.onTick(1100, 6900)); assertEquals(RepeatMode.Ab(1000, 7000), r.mode)
+    }
+    @Test fun sentenceRepeatFollowsOffsetChange() { val t = track(); val r = RepeatController({ t }); r.toggleSentence(3200, null); t.offsetMs = 500; assertNull(r.onTick(3900, 3800)); assertEquals(3500L, r.onTick(4360, 4200)) }
+    @Test fun abSnapsToSentenceBounds() { val r = ctl(); r.tapAb(1500, true); r.tapAb(3500, true); assertEquals(RepeatMode.Ab(1000, 4000), r.mode); assertEquals(1000L, r.onTick(3860, 3700)) }
+    @Test fun abFreeModeAndReversedTaps() { val r = ctl(); r.tapAb(5000, false); r.tapAb(2000, false); assertEquals(RepeatMode.Ab(2000, 5000), r.mode) }
+    @Test fun abThirdTapClears() { val r = ctl(); r.tapAb(1500, true); r.tapAb(3500, true); r.tapAb(3600, true); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun abWorksWithoutSubtitles() { val r = RepeatController({ null }); r.tapAb(1000, true); r.tapAb(4000, true); assertEquals(RepeatMode.Ab(1000, 4000), r.mode) }
+    @Test fun sentenceIgnoredWithoutSubtitles() { val r = RepeatController({ null }); r.toggleSentence(1000, 3); assertEquals(RepeatMode.Off, r.mode) }
+    @Test fun abSecondTapTooCloseIsIgnored() { val r = ctl(); r.tapAb(5000, false); r.tapAb(5200, false); assertEquals(RepeatMode.AbPending(5000), r.mode) }
+    @Test fun failedSeekRetriesAfterGrace() {
+        val r = ctl(); r.toggleSentence(3200, null)
+        assertEquals(3000L, r.onTick(3860, 3600))
+        repeat(10) { r.onTick(3900, 3880) }                       // Netflix never moved
+        assertEquals(3000L, r.onTick(3920, 3900))
+    }
+    @Test fun staleReportsDoNotConsumeRepeats() {
+        val r = ctl(); r.toggleSentence(1500, 3)
+        assertEquals(1000L, r.onTick(1900, 1700))
+        assertNull(r.onTick(1910, 1900)); assertNull(r.onTick(1920, 1910))
+        assertEquals(RepeatMode.Sentence(0, 3, 1), r.mode)
+    }
+}
