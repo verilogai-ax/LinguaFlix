@@ -356,8 +356,8 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
                 showSubtitle(if (i >= 0) translated(tr.cue(i).text) else "")
             }
         }
-        band.setRepeat(repeat.mode)
-        dock.setRepeat(repeat.mode)
+        band.setRepeat(repeat.mode, settings.repeatTotal)
+        dock.setRepeat(repeat.mode, settings.repeatTotal)
         dock.setRange(rangeText())
         // [한] translates LinguaFlix's own subtitle only (Netflix's text can't be read), so hide it without one.
         dock.setTranslateVisible(track != null && settings.showSubtitle)
@@ -471,7 +471,7 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     }
 
     private fun refreshRepeatViews() {
-        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode); dock.setRange(rangeText())
+        dock.setRepeat(repeat.mode, settings.repeatTotal); band.setRepeat(repeat.mode, settings.repeatTotal); dock.setRange(rangeText())
     }
 
     /** "12:03.4 → 12:07.4 · 2/5" for what is being repeated, null when nothing is. */
@@ -541,17 +541,17 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
     override fun dockAb() {
         repeat.tapAb(position(), settings.abSnap)
         if (repeat.mode is RepeatMode.Ab) dock.showNudge()
-        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode)
+        dock.setRepeat(repeat.mode, settings.repeatTotal); band.setRepeat(repeat.mode, settings.repeatTotal)
     }
 
     override fun dockAbClear() {
         if (repeat.mode is RepeatMode.Ab || repeat.mode is RepeatMode.AbPending) repeat.clear()
-        dock.setRepeat(repeat.mode); band.setRepeat(repeat.mode)
+        dock.setRepeat(repeat.mode, settings.repeatTotal); band.setRepeat(repeat.mode, settings.repeatTotal)
     }
 
     override fun dockNudge(edge: Edge, deltaMs: Long) {
         repeat.nudge(edge, deltaMs)
-        dock.setRepeat(repeat.mode)
+        dock.setRepeat(repeat.mode, settings.repeatTotal)
     }
 
     override fun dockTranslate() {

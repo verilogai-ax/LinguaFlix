@@ -63,7 +63,7 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
         gravity = Gravity.CENTER
         minWidth = context.dp(44f); minHeight = context.dp(44f)
         setPadding(context.dp(10f), 0, context.dp(10f), 0)
-        setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_repeat_one, 0, 0, 0)
+        setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_repeat, 0, 0, 0)
         compoundDrawablePadding = context.dp(4f)
         setOnClickListener { actions.dockRepeat() }
     }
@@ -150,16 +150,18 @@ class StudyDock(context: Context, private val actions: Actions) : LinearLayout(c
     }
 
     private var shownMode: RepeatMode? = null
+    private var shownIdle: Int? = -1
 
-    fun setRepeat(mode: RepeatMode) {
-        if (holding || mode == shownMode) return
-        shownMode = mode
+    /** [idleTotal]: the repeat count setting, shown as "×5" while not repeating (null = endless). */
+    fun setRepeat(mode: RepeatMode, idleTotal: Int?) {
+        if (holding || (mode == shownMode && idleTotal == shownIdle)) return
+        shownMode = mode; shownIdle = idleTotal
         val count = when (mode) {
             is RepeatMode.Sentence -> "${mode.played}/${mode.total ?: "∞"}"
             is RepeatMode.Replay -> "${mode.played}/${mode.total ?: "∞"}"
             else -> null
         }
-        repeat.text = count ?: ""
+        repeat.text = count ?: "×${idleTotal ?: "∞"}"
         repeat.background = if (count != null) Glass.pill(context, Glass.ACCENT) else null
         ab.text = if (mode is RepeatMode.AbPending) "A…" else "A–B"
         ab.background = when (mode) {

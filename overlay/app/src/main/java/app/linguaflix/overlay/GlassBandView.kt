@@ -66,7 +66,7 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
         controls.addView(iconButton(R.drawable.ic_prev_sentence, "이전 문장") { actions.previousSentence() })
         backLabel = labeledButton(R.drawable.ic_back_5, "", "뒤로") { actions.back() }
         controls.addView(backLabel)
-        repeatButton = labeledButton(R.drawable.ic_repeat_one, "", "한 문장 반복") { actions.toggleRepeat() }
+        repeatButton = labeledButton(R.drawable.ic_repeat, "", "한 문장 반복") { actions.toggleRepeat() }
         controls.addView(repeatButton)
         abButton = textButton("A–B", "구간 반복") { actions.tapAb() }
         controls.addView(abButton)
@@ -93,16 +93,18 @@ class GlassBandView(context: Context, private val actions: Actions) : LinearLayo
     }
 
     private var shownMode: RepeatMode? = null
+    private var shownIdle: Int? = -1
 
-    fun setRepeat(mode: RepeatMode) {
-        if (mode == shownMode) return
-        shownMode = mode
+    /** [idleTotal]: the repeat count setting, shown as "×5" while not repeating (null = endless). */
+    fun setRepeat(mode: RepeatMode, idleTotal: Int?) {
+        if (mode == shownMode && idleTotal == shownIdle) return
+        shownMode = mode; shownIdle = idleTotal
         val count = when (mode) {
             is RepeatMode.Sentence -> "${mode.played}/${mode.total ?: "∞"}"
             is RepeatMode.Replay -> "${mode.played}/${mode.total ?: "∞"}"
             else -> null
         }
-        repeatButton.text = count ?: ""
+        repeatButton.text = count ?: "×${idleTotal ?: "∞"}"
         repeatButton.background = if (count != null) Glass.pill(context, Glass.ACCENT) else null
         abButton.text = if (mode is RepeatMode.AbPending) "A…" else "A–B"
         abButton.background = when (mode) {

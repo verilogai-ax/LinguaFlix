@@ -10,8 +10,8 @@ android {
         applicationId = "app.linguaflix.study"
         minSdk = 30
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.3.2"
+        versionCode = 11
+        versionName = "0.3.3"
         // Galaxy Z Fold is arm64; ML Kit's native code for other CPUs would quadruple the APK.
         ndk { abiFilters += listOf("arm64-v8a") }
     }
