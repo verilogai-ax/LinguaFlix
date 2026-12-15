@@ -29,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notifState: TextView
     private lateinit var overlayState: TextView
     private lateinit var keyState: TextView
+    private lateinit var probeState: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,6 +104,21 @@ class MainActivity : AppCompatActivity() {
             }, spaced())
         })
 
+        // SPIKE: subtitle reading test
+        probeState = Ui.title(this, "")
+        add(Ui.card(this).apply {
+            addView(Ui.title(this@MainActivity, "시험: 넷플릭스 자막 읽기"))
+            addView(Ui.note(this@MainActivity, "1) 접근성 → 설치된 앱 → LinguaFlix 자막 읽기 켜기  2) 넷플릭스에서 외국어 자막을 켜고 1~2분 재생  3) 여기로 돌아와 결과 복사 → 채팅에 붙여넣기"))
+            addView(probeState)
+            addView(Ui.button(this@MainActivity, "접근성 설정 열기") { startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) }, spaced())
+            addView(Ui.button(this@MainActivity, "시험 결과 복사") {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("LinguaFlix 자막 시험", app.linguaflix.probe.ProbeLog.report()))
+                Toast.makeText(this@MainActivity, "결과를 복사했어요", Toast.LENGTH_SHORT).show()
+            }, spaced())
+            addView(Ui.button(this@MainActivity, "기록 지우기") { app.linguaflix.probe.ProbeLog.clear(); refresh() }, spaced())
+        })
+
         add(Ui.button(this, "학습 시작", primary = true) { start() })
         add(Ui.button(this, "학습 창 끄기") {
             if (OverlayService.running) startService(Intent(this, OverlayService::class.java).setAction(OverlayService.ACTION_STOP))
@@ -132,6 +148,7 @@ class MainActivity : AppCompatActivity() {
         mark(notifState, hasNotificationAccess(), "허용됨", "필요해요")
         mark(overlayState, hasOverlay(), "허용됨", "필요해요")
         mark(keyState, settings.apiKey != null, "키 저장됨", "키 없음 (자막 파일 직접 선택)")
+        mark(probeState, app.linguaflix.probe.ProbeLog.connected, "자막 읽기 켜짐 · 이벤트 ${app.linguaflix.probe.ProbeLog.events}개", "자막 읽기 꺼짐")
     }
 
     private fun openNotificationAccess() {

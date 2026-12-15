@@ -1,3 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LinguaFlix</string>
+    <string name="probe_description">넷플릭스 앱 화면의 자막 글자가 바뀌는 순간을 읽어, 한 문장 반복의 시작과 끝을 찾는 데 씁니다. 넷플릭스 앱에서만 동작하고 읽은 내용은 이 폰 밖으로 보내지 않습니다.</string>
 </resources>
