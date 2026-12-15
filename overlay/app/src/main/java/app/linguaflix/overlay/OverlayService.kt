@@ -517,6 +517,12 @@ class OverlayService : Service(), GlassBandView.Actions, StudyDock.Actions {
         dockAb()
     }
 
+    /** ✕ in the full controls: close the study window (the app can start it again). */
+    override fun closeOverlay() {
+        toast("학습 창을 껐어요 · 다시 켜려면 LinguaFlix 앱에서 '학습 시작'")
+        stopSelf()
+    }
+
     override fun openSync() {
         if (syncPanel != null) { closeSync(); return }
         handler.removeCallbacks(autoHide)
